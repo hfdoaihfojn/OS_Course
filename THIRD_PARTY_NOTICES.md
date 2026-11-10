@@ -26,3 +26,10 @@
 M1 没有下载或打包 SCRFD、EdgeFace、MiniFASNet 等模型，也没有将上游示例图片或参与者人脸纳入工程。页面中的模型名只描述后续计划。
 
 M2 经确认后，应分别记录源码、原权重与转换产物的来源、版本、SHA-256、许可文本及再分发决定；代码许可证不自动覆盖模型权重。权重许可未落实时不得将其放入公开仓库或声称可再分发。参与者图片、身份模板和密钥不进入 Git。
+
+## M2 新增来源（本机研究，未公开分发权重）
+
+- ONNX Runtime Android 1.20.0 / Python 1.20.0：Microsoft，MIT；https://github.com/microsoft/onnxruntime 。Android仅使用onnxruntime-android AAR，不混入桌面native包。
+- AndroidX Test runner 1.6.2、ext:junit 1.2.1：Apache-2.0，仅测试依赖。
+- 模型源码、权重、转换产物分别锁定于 `docs/models/source-lock.json`、`model-lock.json`、`ModelSpec.json`；许可文本/模型卡见 `docs/models/licenses/`，具体适用边界见 `docs/models/contracts.md`。模型不进入Git；本机测试APK不构成对外分发授权。
+- 仅电脑转换环境：PyTorch/torchvision（BSD-style）、timm（Apache-2.0）、ONNX（Apache-2.0）、NumPy（BSD）、OpenCV（Apache-2.0）、Pillow（HPND）；精确版本和传递依赖见 tools/m2/requirements-lock.txt。第三方参考源码在忽略目录按固定commit获取，不冒充本项目原创代码。

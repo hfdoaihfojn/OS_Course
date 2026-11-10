@@ -1,0 +1,292 @@
+[
+  {
+    "id": "scrfd_500m_kps",
+    "weight_sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+    "onnx_sha256": "5be7001c439eb8f0aab9a10df436796a5d0a49773d956c19edda12c851897200",
+    "onnx_bytes": 2524817,
+    "input_name": "input.1",
+    "input_shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "input_dtype": "float32",
+    "output_names": [
+      "443",
+      "468",
+      "493",
+      "446",
+      "471",
+      "496",
+      "449",
+      "474",
+      "499"
+    ],
+    "output_metadata": [
+      {
+        "name": "443",
+        "shape": [
+          12800,
+          1
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "468",
+        "shape": [
+          3200,
+          1
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "493",
+        "shape": [
+          800,
+          1
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "446",
+        "shape": [
+          12800,
+          4
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "471",
+        "shape": [
+          3200,
+          4
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "496",
+        "shape": [
+          800,
+          4
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "449",
+        "shape": [
+          12800,
+          10
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "474",
+        "shape": [
+          3200,
+          10
+        ],
+        "dtype": "tensor(float)"
+      },
+      {
+        "name": "499",
+        "shape": [
+          800,
+          10
+        ],
+        "dtype": "tensor(float)"
+      }
+    ],
+    "opset": [
+      {
+        "domain": "",
+        "version": 11
+      }
+    ],
+    "ir_version": 6,
+    "operators": [
+      "Add",
+      "Concat",
+      "Conv",
+      "Gather",
+      "Relu",
+      "Reshape",
+      "Resize",
+      "Shape",
+      "Sigmoid",
+      "Slice",
+      "Transpose",
+      "Unsqueeze"
+    ],
+    "execution_provider": "CPUExecutionProvider",
+    "intra_threads": 1,
+    "reference": "official ONNX graph + official SCRFD reference (not PyTorch checkpoint)",
+    "onnx_contains_softmax": false
+  },
+  {
+    "id": "edgeface_xxs",
+    "weight_sha256": "5b6bac48ea660aca185be8a8ac934db2093b51259461721da53c468230bc24c9",
+    "onnx_sha256": "efa9d628a5178df6de7f3ce2dcfb3c867ff7820c18ed402541e417d1a900a43f",
+    "onnx_bytes": 5104207,
+    "input_name": "input",
+    "input_shape": [
+      1,
+      3,
+      112,
+      112
+    ],
+    "input_dtype": "float32",
+    "output_names": [
+      "embedding"
+    ],
+    "output_metadata": [
+      {
+        "name": "embedding",
+        "shape": [
+          1,
+          512
+        ],
+        "dtype": "tensor(float)"
+      }
+    ],
+    "opset": [
+      {
+        "domain": "",
+        "version": 17
+      }
+    ],
+    "ir_version": 8,
+    "operators": [
+      "Add",
+      "Cast",
+      "Clip",
+      "Concat",
+      "Constant",
+      "Conv",
+      "Cos",
+      "CumSum",
+      "Div",
+      "Erf",
+      "Expand",
+      "Flatten",
+      "Gather",
+      "Gemm",
+      "GlobalAveragePool",
+      "LayerNormalization",
+      "MatMul",
+      "Mul",
+      "ReduceL2",
+      "Reshape",
+      "Shape",
+      "Sin",
+      "Slice",
+      "Softmax",
+      "Split",
+      "Squeeze",
+      "Transpose",
+      "Unsqueeze"
+    ],
+    "execution_provider": "CPUExecutionProvider",
+    "intra_threads": 1,
+    "reference": "official PyTorch architecture; strict state_dict; eval; CPU FP32",
+    "onnx_contains_softmax": true
+  },
+  {
+    "id": "minifas_v2",
+    "weight_sha256": "a5eb02e1843f19b5386b953cc4c9f011c3f985d0ee2bb9819eea9a142099bec0",
+    "onnx_sha256": "317044e4f465d2d3045ef7890c1e3293b8963f61d132d9503a6076f2ed286465",
+    "onnx_bytes": 1743534,
+    "input_name": "input",
+    "input_shape": [
+      1,
+      3,
+      80,
+      80
+    ],
+    "input_dtype": "float32",
+    "output_names": [
+      "logits"
+    ],
+    "output_metadata": [
+      {
+        "name": "logits",
+        "shape": [
+          1,
+          3
+        ],
+        "dtype": "tensor(float)"
+      }
+    ],
+    "opset": [
+      {
+        "domain": "",
+        "version": 17
+      }
+    ],
+    "ir_version": 8,
+    "operators": [
+      "Add",
+      "BatchNormalization",
+      "Constant",
+      "Conv",
+      "MatMul",
+      "PRelu",
+      "Reshape"
+    ],
+    "execution_provider": "CPUExecutionProvider",
+    "intra_threads": 1,
+    "reference": "official PyTorch architecture; strict state_dict; eval; CPU FP32",
+    "onnx_contains_softmax": false
+  },
+  {
+    "id": "minifas_v1se_reference",
+    "weight_sha256": "84ee1d37d96894d5e82de5a57df044ef80a58be2b218b5ed7cdfd875ec2f5990",
+    "onnx_sha256": "5934e7f99668ea56f3443c880162f9b0a0b07e9a50d3d97b1414561488eca39b",
+    "onnx_bytes": 1742702,
+    "input_name": "input",
+    "input_shape": [
+      1,
+      3,
+      80,
+      80
+    ],
+    "input_dtype": "float32",
+    "output_names": [
+      "logits"
+    ],
+    "output_metadata": [
+      {
+        "name": "logits",
+        "shape": [
+          1,
+          3
+        ],
+        "dtype": "tensor(float)"
+      }
+    ],
+    "opset": [
+      {
+        "domain": "",
+        "version": 17
+      }
+    ],
+    "ir_version": 8,
+    "operators": [
+      "Add",
+      "BatchNormalization",
+      "Constant",
+      "Conv",
+      "GlobalAveragePool",
+      "MatMul",
+      "Mul",
+      "PRelu",
+      "Relu",
+      "Reshape",
+      "Sigmoid"
+    ],
+    "execution_provider": "CPUExecutionProvider",
+    "intra_threads": 1,
+    "reference": "official PyTorch architecture; strict state_dict; eval; CPU FP32",
+    "onnx_contains_softmax": false
+  }
+]

@@ -3,3 +3,6 @@
 
 # Keep captured evidence byte-exact for SHA-256 verification.
 /docs/evidence/m1-closeout/** -text
+
+/docs/evidence/m2/** -text
+/docs/models/licenses/** -text

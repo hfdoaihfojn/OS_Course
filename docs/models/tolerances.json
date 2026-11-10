@@ -1,0 +1,8 @@
+{
+  "declared_before_first_run": "2026-11-10",
+  "raw_fp32": {"atol": 0.0001, "rtol": 0.001, "rule": "all elements: abs(actual-reference) <= atol + rtol*abs(reference); shape/dtype and finite required"},
+  "embedding_cosine_difference_max": 0.00001,
+  "preprocessing": {"RGB_BRG_mapping_and_normalization": "exact except FP32 rounding <= 1e-7", "resize_pixel_atol": 1, "rationale": "OpenCV fixed-point uint8 interpolation vs portable half-pixel bilinear rounding may differ by one intensity value; independently compare preprocessed tensor, then use the identical portable tensor for FP32 inference equivalence"},
+  "reason": "FP32 conversion diagnostic starting tolerances from approved plan; every output reports actual max/mean absolute and epsilon-relative errors; no post-hoc relaxation without separate decision/evidence",
+  "scope": "Numerical deployment correctness only, not recognition/PAD accuracy; synthetic fixtures only pending consented images"
+}

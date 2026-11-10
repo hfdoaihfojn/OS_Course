@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "purpose": "local non-commercial educational research; no redistribution approval inferred",
+  "models": [
+    {
+      "id": "scrfd_500m_kps",
+      "url": "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_sc.zip",
+      "archive_member": "det_500m.onnx",
+      "file": "det_500m.onnx",
+      "license": "InsightFace pretrained models: non-commercial research only; code MIT; no model redistribution in this repository",
+      "archive_sha256": "57d31b56b6ffa911c8a73cfc1707c73cab76efe7f13b675a05223bf42de47c72",
+      "sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+      "bytes": 2524817,
+      "converted_onnx_sha256": "5be7001c439eb8f0aab9a10df436796a5d0a49773d956c19edda12c851897200",
+      "onnx_spec": "ModelSpec.json#scrfd_500m_kps",
+      "source_id": "insightface"
+    },
+    {
+      "id": "edgeface_xxs",
+      "url": "https://huggingface.co/Idiap/EdgeFace-XXS/resolve/e710f4647ac4dde011c13f82224539d24800ab92/edgeface_xxs.pt",
+      "file": "edgeface_xxs.pt",
+      "license": "Weights: CC-BY-NC-SA-4.0 (Idiap model card); source: BSD-3-Clause",
+      "sha256": "5b6bac48ea660aca185be8a8ac934db2093b51259461721da53c468230bc24c9",
+      "bytes": 5032125,
+      "converted_onnx_sha256": "efa9d628a5178df6de7f3ce2dcfb3c867ff7820c18ed402541e417d1a900a43f",
+      "onnx_spec": "ModelSpec.json#edgeface_xxs",
+      "source_id": "edgeface"
+    },
+    {
+      "id": "minifas_v2",
+      "url": "https://raw.githubusercontent.com/minivision-ai/Silent-Face-Anti-Spoofing/b6d5f04ad78778917853b25c778acef6d5626d15/resources/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth",
+      "file": "2.7_80x80_MiniFASNetV2.pth",
+      "license": "Official repository Apache-2.0; no separate checkpoint exception found; retain notices; no weights committed",
+      "sha256": "a5eb02e1843f19b5386b953cc4c9f011c3f985d0ee2bb9819eea9a142099bec0",
+      "bytes": 1849453,
+      "converted_onnx_sha256": "317044e4f465d2d3045ef7890c1e3293b8963f61d132d9503a6076f2ed286465",
+      "onnx_spec": "ModelSpec.json#minifas_v2",
+      "source_id": "minifas"
+    },
+    {
+      "id": "minifas_v1se_reference",
+      "url": "https://raw.githubusercontent.com/minivision-ai/Silent-Face-Anti-Spoofing/b6d5f04ad78778917853b25c778acef6d5626d15/resources/anti_spoof_models/4_0_0_80x80_MiniFASNetV1SE.pth",
+      "file": "4_0_0_80x80_MiniFASNetV1SE.pth",
+      "license": "Official repository Apache-2.0; auxiliary fusion reference, not substitute for V2",
+      "sha256": "84ee1d37d96894d5e82de5a57df044ef80a58be2b218b5ed7cdfd875ec2f5990",
+      "bytes": 1856130,
+      "converted_onnx_sha256": "5934e7f99668ea56f3443c880162f9b0a0b07e9a50d3d97b1414561488eca39b",
+      "onnx_spec": "ModelSpec.json#minifas_v1se_reference",
+      "source_id": "minifas"
+    }
+  ]
+}
