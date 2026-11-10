@@ -32,11 +32,14 @@ enum class CameraPermissionState(val label: String) {
     NOT_REQUESTED("尚未申请"),
     GRANTED("已授权"),
     DENIED("已拒绝，可再次申请"),
-    SETTINGS_REQUIRED("未授权，请检查应用权限设置"),
+    NOT_GRANTED("未授权，可再次申请或检查设置"),
     ;
 
+    val canRequest: Boolean get() = this != GRANTED
+    val showSettings: Boolean get() = this == DENIED || this == NOT_GRANTED
+
     companion object {
-        /** No rationale after a previous request is a settings hint, not proof of permanent denial. */
+        /** Missing rationale cannot distinguish revoked permission from a suppressed system prompt. */
         fun resolve(
             granted: Boolean,
             requestedBefore: Boolean,
@@ -45,7 +48,7 @@ enum class CameraPermissionState(val label: String) {
             granted -> GRANTED
             !requestedBefore -> NOT_REQUESTED
             shouldShowRationale -> DENIED
-            else -> SETTINGS_REQUIRED
+            else -> NOT_GRANTED
         }
     }
 }

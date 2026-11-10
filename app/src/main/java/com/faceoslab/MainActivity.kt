@@ -143,11 +143,11 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                             CameraPermissionState.GRANTED -> "已授权。授权状态不代表相机或模型已经运行。"
                             CameraPermissionState.NOT_REQUESTED -> "未申请。可主动申请以检查权限流程。"
                             CameraPermissionState.DENIED -> "已拒绝。可再次申请；拒绝不会影响其他页面。"
-                            CameraPermissionState.SETTINGS_REQUIRED -> "已拒绝或系统限制再次弹窗。可在应用设置中检查权限。"
+                            CameraPermissionState.NOT_GRANTED -> "当前未授权。可主动再次申请；若系统不再弹窗，请打开应用权限设置。"
                         })
                         Spacer(Modifier.height(12.dp))
-                        if (!granted && (!requested || rationale)) Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text(if (requested) "再次申请相机权限" else "申请相机权限") }
-                        if (!granted && requested) OutlinedButton(onClick = {
+                        if (permissionState.canRequest) Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text(if (requested) "再次申请相机权限" else "申请相机权限") }
+                        if (permissionState.showSettings) OutlinedButton(onClick = {
                             try { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) }
                             catch (_: android.content.ActivityNotFoundException) { message = "系统未提供应用设置入口，请手动检查" }
                         }) { Text("打开应用权限设置") }
