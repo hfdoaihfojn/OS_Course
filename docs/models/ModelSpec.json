@@ -121,7 +121,25 @@
     "execution_provider": "CPUExecutionProvider",
     "intra_threads": 1,
     "reference": "official ONNX graph + official SCRFD reference (not PyTorch checkpoint)",
-    "onnx_contains_softmax": false
+    "onnx_contains_softmax": false,
+    "preprocessing_and_postprocessing": {
+      "layout": "NCHW",
+      "dtype": "float32",
+      "batch": 1,
+      "resize": "half-pixel bilinear, replicated borders, uint8 round-half-up; separately checked against OpenCV <=1 intensity",
+      "color": "RGB",
+      "normalization": "(pixel-127.5)/128",
+      "size": [
+        640,
+        640
+      ],
+      "padding": "aspect-preserving resize; top-left placement; right/bottom black",
+      "postprocess": "score/bbox/kps at strides 8,16,32; 2 anchors/cell; distance and offsets times stride; reference score threshold .5, inclusive-area NMS .4; no extra softmax",
+      "verification_limit": "nine raw outputs verified; real detection/landmark semantics and decoded positive cases pending"
+    },
+    "source_lock": "source-lock.json",
+    "weight_lock": "model-lock.json#scrfd_500m_kps",
+    "license": "InsightFace pretrained models: non-commercial research only; code MIT; no model redistribution in this repository"
   },
   {
     "id": "edgeface_xxs",
@@ -189,7 +207,24 @@
     "execution_provider": "CPUExecutionProvider",
     "intra_threads": 1,
     "reference": "official PyTorch architecture; strict state_dict; eval; CPU FP32",
-    "onnx_contains_softmax": true
+    "onnx_contains_softmax": true,
+    "preprocessing_and_postprocessing": {
+      "layout": "NCHW",
+      "dtype": "float32",
+      "batch": 1,
+      "resize": "half-pixel bilinear, replicated borders, uint8 round-half-up; separately checked against OpenCV <=1 intensity",
+      "color": "RGB",
+      "normalization": "(pixel/255-.5)/.5",
+      "size": [
+        112,
+        112
+      ],
+      "alignment": "caller supplies aligned non-mirrored RGB; full five-landmark alignment not implemented/validated here",
+      "postprocess": "512 raw values; L2 normalization before cosine; no identity threshold established"
+    },
+    "source_lock": "source-lock.json",
+    "weight_lock": "model-lock.json#edgeface_xxs",
+    "license": "Weights: CC-BY-NC-SA-4.0 (Idiap model card); source: BSD-3-Clause"
   },
   {
     "id": "minifas_v2",
@@ -236,7 +271,25 @@
     "execution_provider": "CPUExecutionProvider",
     "intra_threads": 1,
     "reference": "official PyTorch architecture; strict state_dict; eval; CPU FP32",
-    "onnx_contains_softmax": false
+    "onnx_contains_softmax": false,
+    "preprocessing_and_postprocessing": {
+      "layout": "NCHW",
+      "dtype": "float32",
+      "batch": 1,
+      "resize": "half-pixel bilinear, replicated borders, uint8 round-half-up; separately checked against OpenCV <=1 intensity",
+      "color": "BGR",
+      "normalization": "none; pixel 0..255 as float32",
+      "size": [
+        80,
+        80
+      ],
+      "crop_scale": 2.7,
+      "bbox": "xywh; official boundary shifts; inclusive right/bottom",
+      "postprocess": "3 raw logits; softmax once; live index 1, other classes unnamed; fusion averages separate model probabilities"
+    },
+    "source_lock": "source-lock.json",
+    "weight_lock": "model-lock.json#minifas_v2",
+    "license": "Official repository Apache-2.0; no separate checkpoint exception found; retain notices; no weights committed"
   },
   {
     "id": "minifas_v1se_reference",
@@ -287,6 +340,24 @@
     "execution_provider": "CPUExecutionProvider",
     "intra_threads": 1,
     "reference": "official PyTorch architecture; strict state_dict; eval; CPU FP32",
-    "onnx_contains_softmax": false
+    "onnx_contains_softmax": false,
+    "preprocessing_and_postprocessing": {
+      "layout": "NCHW",
+      "dtype": "float32",
+      "batch": 1,
+      "resize": "half-pixel bilinear, replicated borders, uint8 round-half-up; separately checked against OpenCV <=1 intensity",
+      "color": "BGR",
+      "normalization": "none; pixel 0..255 as float32",
+      "size": [
+        80,
+        80
+      ],
+      "crop_scale": 4.0,
+      "bbox": "xywh; official boundary shifts; inclusive right/bottom",
+      "postprocess": "3 raw logits; softmax once; live index 1, other classes unnamed; fusion averages separate model probabilities"
+    },
+    "source_lock": "source-lock.json",
+    "weight_lock": "model-lock.json#minifas_v1se_reference",
+    "license": "Official repository Apache-2.0; auxiliary fusion reference, not substitute for V2"
   }
 ]

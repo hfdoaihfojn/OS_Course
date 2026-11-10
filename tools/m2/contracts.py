@@ -44,3 +44,12 @@ def metrics(ref,out,atol=1e-4,rtol=1e-3):
     if ref.dtype!=np.float32 or out.dtype!=np.float32:raise ValueError('dtype mismatch')
     delta=np.abs(ref-out)
     return {'max_abs':float(delta.max(initial=0)),'mean_abs':float(delta.mean()) if delta.size else 0.,'max_relative_eps_1e-6':float((delta/np.maximum(np.abs(ref),1e-6)).max(initial=0)),'all_finite':bool(np.isfinite(out).all()),'pass':bool(np.isfinite(out).all() and np.allclose(ref,out,atol=atol,rtol=rtol))}
+
+
+def describe_contract(model):
+    common = {'layout': 'NCHW', 'dtype': 'float32', 'batch': 1, 'resize': 'half-pixel bilinear, replicated borders, uint8 round-half-up; separately checked against OpenCV <=1 intensity'}
+    if model == 'scrfd_500m_kps':
+        return {**common, 'color': 'RGB', 'normalization': '(pixel-127.5)/128', 'size': [640,640], 'padding': 'aspect-preserving resize; top-left placement; right/bottom black', 'postprocess': 'score/bbox/kps at strides 8,16,32; 2 anchors/cell; distance and offsets times stride; reference score threshold .5, inclusive-area NMS .4; no extra softmax', 'verification_limit': 'nine raw outputs verified; real detection/landmark semantics and decoded positive cases pending'}
+    if model == 'edgeface_xxs':
+        return {**common, 'color': 'RGB', 'normalization': '(pixel/255-.5)/.5', 'size': [112,112], 'alignment': 'caller supplies aligned non-mirrored RGB; full five-landmark alignment not implemented/validated here', 'postprocess': '512 raw values; L2 normalization before cosine; no identity threshold established'}
+    return {**common, 'color': 'BGR', 'normalization': 'none; pixel 0..255 as float32', 'size': [80,80], 'crop_scale': 2.7 if model=='minifas_v2' else 4.0, 'bbox': 'xywh; official boundary shifts; inclusive right/bottom', 'postprocess': '3 raw logits; softmax once; live index 1, other classes unnamed; fusion averages separate model probabilities'}

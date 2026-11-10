@@ -3,7 +3,7 @@ import sys,json,hashlib,importlib.util,shutil,datetime,platform
 from pathlib import Path
 import numpy as np
 import torch,onnx,onnxruntime as ort,cv2
-from contracts import prepare,softmax,metrics,crop_box
+from contracts import prepare,softmax,metrics,crop_box,describe_contract
 ROOT=Path(__file__).resolve().parents[2];LOCAL=ROOT/'.local/m2';EVIDENCE=ROOT/'docs/evidence/m2';ASSETS=LOCAL/'android-assets/m2'
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def module(name,path):
@@ -58,6 +58,8 @@ def main():
   inp=sess.get_inputs()[0];names=[o.name for o in sess.get_outputs()]
   if mid=='scrfd_500m_kps':assert len(names)==9,'KPS contract requires 9 outputs'
   spec={'id':mid,'weight_sha256':entry['sha256'],'onnx_sha256':sha(model_path),'onnx_bytes':model_path.stat().st_size,'input_name':inp.name,'input_shape':[1,3,dim,dim],'input_dtype':'float32','output_names':names,'output_metadata':[{'name':o.name,'shape':o.shape,'dtype':o.type} for o in sess.get_outputs()],'opset':[{ 'domain':o.domain,'version':o.version} for o in graph.opset_import],'ir_version':graph.ir_version,'operators':sorted(set(n.op_type for n in graph.graph.node)),'execution_provider':'CPUExecutionProvider','intra_threads':1,'reference':'official ONNX graph + official SCRFD reference (not PyTorch checkpoint)' if mid=='scrfd_500m_kps' else 'official PyTorch architecture; strict state_dict; eval; CPU FP32','onnx_contains_softmax':any(n.op_type=='Softmax' for n in graph.graph.node)}
+  spec['preprocessing_and_postprocessing']=describe_contract(mid)
+  spec['source_lock']='source-lock.json';spec['weight_lock']='model-lock.json#'+mid;spec['license']=entry['license']
   ref_session=session(weight) if mid=='scrfd_500m_kps' else None
   rng=np.random.default_rng(20261110)
   tensors=[('zero',np.zeros((1,3,dim,dim),np.float32)),('seeded',rng.uniform(0,255,(1,3,dim,dim)).astype(np.float32))]

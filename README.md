@@ -98,3 +98,7 @@ JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.
 工程根目录 `AGENTS.md` 与 `PROJECT_STATUS.md` 为正式协作规则和当前状态；C 盘交付草稿不再作为最新状态。收尾后的构建与真机结果见 `docs/acceptance-m1.md` 新增记录，历史 APK/源码包不代表最新修复版本。
 
 未授权时保留用户主动申请和已申请后的设置兜底；系统不再弹窗不触发自动重试。`gradlew` 使用 LF，Git 执行位纳入版本控制；Linux/macOS 实际构建未验证。
+
+## M2 固定输入验证入口
+
+用户已于2026-11-10有条件放行M1并授权M2，M1延期项不关闭。M2使用官方锁定权重、PyTorch/官方ONNX参考、桌面ORT和Android CPU固定输入验证；步骤见 `tools/m2/README.md`，许可/契约见 `docs/models/contracts.md`，实时验收状态见 `docs/acceptance-m2.md`。模型只进入本机测试APK，主App没有提前接入M3/M4业务。

@@ -17,6 +17,7 @@ def main():
   if check and r.returncode:raise RuntimeError(history[-1])
   return r.stdout
  metadata={'run_id':run_id,'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'git_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'resource_policy_sha256':sha(ROOT/'docs/models/resource-policy.json'),'apk':{}}
+ (out/'run-manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
  for name,path in [('app',ROOT/'app/build/outputs/apk/debug/app-debug.apk'),('test',ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')]:
   metadata['apk'][name]={'path':str(path.relative_to(ROOT)),'sha256':sha(path)}
   print('Installing',name,flush=True);print(adb('install','-r','-t',str(path)).decode('utf-8',errors='replace'),flush=True)
@@ -24,6 +25,7 @@ def main():
   remote=adb('shell','pm','path',package).decode().strip().splitlines()[0].removeprefix('package:')
   installed=adb('shell','sha256sum',remote).decode().split()[0];assert installed==metadata['apk'][name]['sha256']
   metadata['apk'][name]['installed_path']=remote;metadata['apk'][name]['installed_sha256']=installed
+  (out/'run-manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
  metadata['page_size']=adb('shell','getconf','PAGESIZE').decode().strip()
  metadata['model']=adb('shell','getprop','ro.product.model').decode().strip()
  (out/'run-manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -39,6 +41,7 @@ def main():
  report=json.loads((local/'android-report.json').read_text());(out/'android-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
  suite=json.loads((ASSETS/'suite.json').read_text());reference=np.load(ROOT/'docs/evidence/m2/desktop-raw-outputs.npz')
  policy=json.loads((ROOT/'docs/models/tolerances.json').read_text(encoding='utf-8-sig'))
+ resource_policy=json.loads((ROOT/'docs/models/resource-policy.json').read_text())
  comparisons=[];raw={};all_pass=report.get('all_pass',False) and b'OK (1 test)' in result
  for model in report['models']:
   for case in model['cases']:
@@ -49,12 +52,12 @@ def main():
      r,a=ref.ravel().astype(float),actual.ravel().astype(float);cmp['cosine_difference']=float(1-np.dot(r,a)/(np.linalg.norm(r)*np.linalg.norm(a)));all_pass &= abs(cmp['cosine_difference'])<=policy['embedding_cosine_difference_max']
     if model['id'].startswith('minifas'):
      cmp['probability']=metrics(softmax(ref),softmax(actual));cmp['class_equal']=int(ref.argmax())==int(actual.argmax());all_pass &= cmp['probability']['pass'] and cmp['class_equal']
-  snapshots=[m for m in model['resource_snapshots'] if m['label'].startswith('reload_close_')][3:]
+  snapshots=[m for m in model['resource_snapshots'] if m['label'].startswith('reload_close_')][resource_policy['warmup_cycles_excluded']:]
   screen={'scope':'five post-warmup reload-close snapshots; smoke screen, not long-run leak proof'}
-  if len(snapshots)==5:
-   for field,limit in [('fd_count',2),('thread_count',2),('native_heap_bytes',8*1024*1024),('pss_kb',32*1024)]:
+  if len(snapshots)==resource_policy['reload_cycles']-resource_policy['warmup_cycles_excluded']:
+   for field,limit in [('fd_count',resource_policy['fd_delta_max']),('thread_count',resource_policy['thread_delta_max']),('native_heap_bytes',resource_policy['native_heap_delta_max_bytes']),('pss_kb',resource_policy['pss_delta_max_kb'])]:
     delta=snapshots[-1][field]-snapshots[0][field];screen[field+'_delta']=delta;screen[field+'_limit']=limit
-    all_pass &= delta<=limit
+    all_pass &= delta<=limit and all(s[field]>=0 for s in snapshots)
   else:all_pass=False
   model['resource_screening']=screen
  report['independent_reference_comparisons']=comparisons;report['all_checks_pass']=bool(all_pass)

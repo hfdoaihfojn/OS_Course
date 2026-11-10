@@ -24,3 +24,7 @@ testdata/raw/
 *.log
 captures/
 .DS_Store
+
+# Local Python conversion environment and bytecode
+__pycache__/
+*.pyc
