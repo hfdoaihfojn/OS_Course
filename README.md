@@ -44,9 +44,9 @@ $buildOptions = @{
 
 首次构建需要下载固定版本的 Gradle 与 Maven 依赖。Wrapper 保留官方分发地址，并校验固定 SHA-256。工程不提交本机代理配置；首次联网获取依赖不代表 App 需要网络权限。若 Windows 上出现 Gradle 缓存目录移动失败，可在环境变量已设置后使用 `--max-workers=2 --no-watch-fs` 重试相同任务；最终构建脚本已通过；详见验收证据。
 
-成功构建后 APK 位于 `app\build\outputs\apk\debug\app-debug.apk`；lint 报告位于 `app\build\reports\lint-results-debug.html`；单元测试报告位于 `app\build\reports\tests\testDebugUnitTest\index.html`。本轮这些产物均已生成：assembleDebug、lintDebug 和 testDebugUnitTest 均通过；lint 为 0 错误、21 警告，12 项测试全部通过。
+成功构建后 APK 位于 `app\build\outputs\apk\debug\app-debug.apk`；lint 报告位于 `app\build\reports\lint-results-debug.html`；单元测试报告位于 `app\build\reports\tests\testDebugUnitTest\index.html`。历史 M1 基线（14f9f72）这些产物均已生成：assembleDebug、lintDebug 和 testDebugUnitTest 均通过；lint 为 0 错误、21 警告，12 项测试全部通过。
 
-本轮目标手机已连接并授权，ADB 实测识别为 REDMI K90 Pro Max（系统型号 25102RKBEC），Android 16／API 36、arm64-v8a、页大小 4096 字节。已安装并启动 APK，用户确认五页、拒绝后重新授权和导出正常；ADB 复核了设备 JSON、重启和权限恢复。各项证据及未覆盖的边界见验收记录。
+历史 M1 验证时目标手机已连接并授权，ADB 实测识别为 REDMI K90 Pro Max（系统型号 25102RKBEC），Android 16／API 36、arm64-v8a、页大小 4096 字节。已安装并启动 APK，用户确认五页、拒绝后重新授权和导出正常；ADB 复核了设备 JSON、重启后的授权状态。各项证据及未覆盖的边界见验收记录。
 
 沙箱内的 ADB 5038 服务打开 USB 句柄时收到 Error 5 拒绝访问。现由用户在普通 PowerShell 启动官方 ADB 服务，使用独立端口 5039；这不是数据线或手机授权故障。以下是服务启动方式，已经运行时不要重复启动，保持该窗口打开：
 
@@ -78,7 +78,7 @@ JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.
 
 导出状态包括 `AVAILABLE`、`UNAVAILABLE`、`UNSUPPORTED`、`NOT_COLLECTED`。值为 0 只有在接口真实返回且语义成立时才有效；缺失值为 `null`。设备信息是系统公开值，不等于商品规格、NPU 可用证明或模型兼容结论。电池电量不等于功耗，系统热等级不等于芯片温度。
 
-Manifest 仅声明 CAMERA；无 INTERNET、广泛存储或后台摄像权限。默认不记录摄像帧、人名、特征向量或设备序列号。摘要含设备与构建信息，导出前由用户主动选择路径。备份规则排除应用数据；厂商设备迁移行为仍需后续真机核对。
+业务危险权限仅 CAMERA；合并 Manifest 另有 AndroidX 的应用签名级内部广播保护权限 `com.faceoslab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`；无 INTERNET、广泛存储或后台摄像权限。默认不记录摄像帧、人名、特征向量或设备序列号。摘要含设备与构建信息，导出前由用户主动选择路径。备份规则排除应用数据；厂商设备迁移行为仍需后续真机核对。
 
 ## 工程入口与下一阶段
 
@@ -92,3 +92,9 @@ Manifest 仅声明 CAMERA；无 INTERNET、广泛存储或后台摄像权限。�
 以 2026-11-10 15:30 修订的技术方案为准：**M2 是三模型参考实现、转换契约与 Android 真机固定输入验证**，先取得合法权重来源、固定版本和黄金输出，再逐模型核验原框架、桌面 ORT、Android CPU FP32 的实际执行与资源释放。**CameraX 实时检测闭环属于 M3**。M1 核查完成后等待用户确认，不自动进入 M2。
 
 本阶段没有模型文件，也没有模型再分发授权结论。依赖与后续模型许可边界见 [第三方说明](THIRD_PARTY_NOTICES.md)。
+
+## M1 收尾与协作入口
+
+工程根目录 `AGENTS.md` 与 `PROJECT_STATUS.md` 为正式协作规则和当前状态；C 盘交付草稿不再作为最新状态。收尾后的构建与真机结果见 `docs/acceptance-m1.md` 新增记录，历史 APK/源码包不代表最新修复版本。
+
+未授权时保留用户主动申请和已申请后的设置兜底；系统不再弹窗不触发自动重试。`gradlew` 使用 LF，Git 执行位纳入版本控制；Linux/macOS 实际构建未验证。
