@@ -13,8 +13,10 @@ android {
         minSdk = 27
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0-m1"
+        versionName = "0.2.0-m2-probe"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(".local/m2/android-assets"))
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -25,6 +27,9 @@ android {
 }
 
 dependencies {
+    implementation(libs.onnxruntime.android)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime)

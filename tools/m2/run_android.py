@@ -1,0 +1,66 @@
+"""Install local probe APKs, execute real device tests, pull outputs, independently compare."""
+import argparse,datetime,hashlib,io,json,subprocess,tarfile,time
+from pathlib import Path
+import numpy as np
+from contracts import metrics,softmax
+ROOT=Path(__file__).resolve().parents[2];ASSETS=ROOT/'.local/m2/android-assets/m2'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def main():
+ ap=argparse.ArgumentParser();ap.add_argument('--adb',required=True);ap.add_argument('--serial',required=True);args=ap.parse_args()
+ run_id=datetime.datetime.now().strftime('%Y%m%d-%H%M%S');out=ROOT/'docs/evidence/m2'/('android-'+run_id);out.mkdir(parents=True)
+ local=ROOT/'.local/m2/runs'/run_id;local.mkdir(parents=True)
+ history=[]
+ def adb(*a,timeout=180,check=True):
+  r=subprocess.run([args.adb,'-s',args.serial,*a],capture_output=True,timeout=timeout)
+  history.append({'args':list(a),'returncode':r.returncode,'stdout':r.stdout.decode('utf-8',errors='replace') if a[0]!='exec-out' else '<binary>','stderr':r.stderr.decode('utf-8',errors='replace')})
+  (out/'commands.json').write_text(json.dumps(history,ensure_ascii=False,indent=2),encoding='utf-8')
+  if check and r.returncode:raise RuntimeError(history[-1])
+  return r.stdout
+ metadata={'run_id':run_id,'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'git_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'resource_policy_sha256':sha(ROOT/'docs/models/resource-policy.json'),'apk':{}}
+ for name,path in [('app',ROOT/'app/build/outputs/apk/debug/app-debug.apk'),('test',ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')]:
+  metadata['apk'][name]={'path':str(path.relative_to(ROOT)),'sha256':sha(path)}
+  print('Installing',name,flush=True);print(adb('install','-r','-t',str(path)).decode('utf-8',errors='replace'),flush=True)
+  package='com.faceoslab' if name=='app' else 'com.faceoslab.test'
+  remote=adb('shell','pm','path',package).decode().strip().splitlines()[0].removeprefix('package:')
+  installed=adb('shell','sha256sum',remote).decode().split()[0];assert installed==metadata['apk'][name]['sha256']
+  metadata['apk'][name]['installed_path']=remote;metadata['apk'][name]['installed_sha256']=installed
+ metadata['page_size']=adb('shell','getconf','PAGESIZE').decode().strip()
+ metadata['model']=adb('shell','getprop','ro.product.model').decode().strip()
+ (out/'run-manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
+ print('Running actual model inference and lifecycle tests...',flush=True)
+ result=adb('shell','am','instrument','-w','-r','-e','class','com.faceoslab.FixedInputModelTest','com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner',timeout=300)
+ (out/'instrumentation.txt').write_bytes(result);print(result.decode('utf-8',errors='replace'),flush=True)
+ payload=adb('exec-out','run-as','com.faceoslab','tar','-cf','-','files/m2-results')
+ with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+  for member in archive.getmembers():
+   if not member.isfile():continue
+   dest=local/Path(member.name).name
+   with archive.extractfile(member) as f:dest.write_bytes(f.read())
+ report=json.loads((local/'android-report.json').read_text());(out/'android-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+ suite=json.loads((ASSETS/'suite.json').read_text());reference=np.load(ROOT/'docs/evidence/m2/desktop-raw-outputs.npz')
+ policy=json.loads((ROOT/'docs/models/tolerances.json').read_text(encoding='utf-8-sig'))
+ comparisons=[];raw={};all_pass=report.get('all_pass',False) and b'OK (1 test)' in result
+ for model in report['models']:
+  for case in model['cases']:
+   for i,o in enumerate(case.get('outputs',[])):
+    actual=np.fromfile(local/o['file'],dtype='<f4').reshape(o['shape']);key=case['case']+f'__reference_{i}'
+    ref=reference[key];cmp=metrics(ref,actual,policy['raw_fp32']['atol'],policy['raw_fp32']['rtol']);cmp.update({'case':case['case'],'output':o['name']});comparisons.append(cmp);all_pass &= cmp['pass'];raw[o['file']]=actual
+    if model['id']=='edgeface_xxs':
+     r,a=ref.ravel().astype(float),actual.ravel().astype(float);cmp['cosine_difference']=float(1-np.dot(r,a)/(np.linalg.norm(r)*np.linalg.norm(a)));all_pass &= abs(cmp['cosine_difference'])<=policy['embedding_cosine_difference_max']
+    if model['id'].startswith('minifas'):
+     cmp['probability']=metrics(softmax(ref),softmax(actual));cmp['class_equal']=int(ref.argmax())==int(actual.argmax());all_pass &= cmp['probability']['pass'] and cmp['class_equal']
+  snapshots=[m for m in model['resource_snapshots'] if m['label'].startswith('reload_close_')][3:]
+  screen={'scope':'five post-warmup reload-close snapshots; smoke screen, not long-run leak proof'}
+  if len(snapshots)==5:
+   for field,limit in [('fd_count',2),('thread_count',2),('native_heap_bytes',8*1024*1024),('pss_kb',32*1024)]:
+    delta=snapshots[-1][field]-snapshots[0][field];screen[field+'_delta']=delta;screen[field+'_limit']=limit
+    all_pass &= delta<=limit
+  else:all_pass=False
+  model['resource_screening']=screen
+ report['independent_reference_comparisons']=comparisons;report['all_checks_pass']=bool(all_pass)
+ (out/'comparison-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+ np.savez_compressed(out/'android-raw-outputs.npz',**raw)
+ (ROOT/'docs/evidence/m2/latest-android-run.txt').write_text(out.name+'\n',encoding='utf-8')
+ print('Saved',out,'all_checks_pass=',all_pass,flush=True)
+ if not all_pass:raise SystemExit(1)
+if __name__=='__main__':main()

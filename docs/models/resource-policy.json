@@ -1,0 +1,10 @@
+{
+  "declared_before_first_device_run": true,
+  "reload_cycles": 8,
+  "warmup_cycles_excluded": 3,
+  "fd_delta_max": 2,
+  "thread_delta_max": 2,
+  "native_heap_delta_max_bytes": 8388608,
+  "pss_delta_max_kb": 32768,
+  "note": "last-first of remaining 5 post-close snapshots; conservative smoke screen of retained handles/threads and allocator growth, not a sustained-load leak proof or exact native heap return requirement"
+}
