@@ -1,0 +1,94 @@
+# FaceOS Lab · M1
+
+Android 原生实验工程，当前阶段为“环境盘点与可编译原生骨架”。M1 不运行人脸模型、不打开摄像头、不保存人脸或身份模板。
+
+正式工程目录：`D:\操作系统实验\FaceOSLab`。包名：`com.faceoslab`；应用版本：`0.1.0-m1`。当前构建与真机状态见 [M1 验收记录](docs/acceptance-m1.md)，工具路径及探测依据见 [环境记录](docs/environment.md)。源码实现、构建通过和真机通过是三种不同证据。
+
+## 当前功能
+
+- Compose + Material 3，提供“实时、身份、系统、实验、诊断”五个中文页面及深浅主题。
+- 实时页处理相机权限未申请、拒绝、已授权状态，并提供再次申请或应用权限设置入口。授权后仍不打开摄像头。
+- 系统页显示真实 PID、主线程 TID；在后台查询设备型号、Android/API、ABI、页大小、系统可见总内存、前摄元数据、热状态和电池接口。
+- 每项能力携带值、来源、可用性及说明；未知值用 `null`，未采集指标明确标示。
+- 系统页和诊断页通过系统文件选择器导出 UTF-8 JSON 摘要，保存位置由用户选择。
+- 前摄候选尺寸、AE 帧率范围和时间戳来源属于驱动元数据；实际协商尺寸、实际帧率和图像时间戳尚未采集。
+
+尚未实现 CameraX 预览、检测/识别/PAD、身份库、AI 服务、AIDL、共享内存、Semaphore、性能实验及连续资源采样。页面不展示模拟推理或伪造性能数据。领域状态类型仅为后续实现保留词汇，不表示对应功能已经接入。
+
+## 构建与安装
+
+固定组合：JDK 17、AGP 8.9.2、Gradle 8.11.1、Kotlin/Compose compiler 2.1.20、Compose BOM 2025.04.01；`compileSdk=35`、`targetSdk=35`、`minSdk=27`、Build Tools 35.0.0。依赖版本集中于 `gradle/libs.versions.toml`。minSdk 27 为后续 SharedMemory 方案保留基础，本阶段未使用共享内存。
+
+工程提供 `tools/build.ps1`，依次执行 assembleDebug、lintDebug、testDebugUnitTest。以下 PowerShell 命令使用本轮实际工具路径，只修改当前进程环境。换电脑时将路径改为实际 JDK、SDK 和可写缓存目录；不要提交本机路径、代理或签名配置。
+
+```powershell
+$taskWork = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work'
+$jdkPath = 'C:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2023.1.2\jbr'
+$sdkPath = Join-Path $taskWork 'android-sdk'
+# 清除当前进程继承的旧变量，避免与 ANDROID_USER_HOME 的不同路径冲突。
+Remove-Item Env:ANDROID_SDK_HOME -ErrorAction SilentlyContinue
+Set-Location -LiteralPath 'D:\操作系统实验\FaceOSLab'
+$buildOptions = @{
+    JavaHome = $jdkPath
+    AndroidSdk = $sdkPath
+    GradleUserHome = Join-Path $taskWork 'gradle-home'
+    AndroidUserHome = Join-Path $taskWork 'android-user'
+    ProxyHost = '127.0.0.1'
+    ProxyPort = 7897
+    DirectMavenCentral = $true
+}
+.\tools\build.ps1 @buildOptions
+```
+
+`JavaHome`、`AndroidSdk` 是必填参数；缓存路径、代理及 `DirectMavenCentral` 可选。上例代理是本轮实际网络配置，其他环境请按需删除 `ProxyHost`、`ProxyPort`、`DirectMavenCentral` 三项。`DirectMavenCentral` 添加 `-Dhttp.nonProxyHosts=repo.maven.apache.org`，本轮 Maven Central 经代理出现 TLS 错误后采用直连。脚本只设置进程级 JAVA_HOME、ANDROID_HOME、GRADLE_USER_HOME、ANDROID_USER_HOME；并清除当前进程中旧的 ANDROID_SDK_HOME，避免路径冲突。脚本固定使用进程内 Kotlin 编译、2 个 worker，并关闭文件监视。
+
+首次构建需要下载固定版本的 Gradle 与 Maven 依赖。Wrapper 保留官方分发地址，并校验固定 SHA-256。工程不提交本机代理配置；首次联网获取依赖不代表 App 需要网络权限。若 Windows 上出现 Gradle 缓存目录移动失败，可在环境变量已设置后使用 `--max-workers=2 --no-watch-fs` 重试相同任务；最终构建脚本已通过；详见验收证据。
+
+成功构建后 APK 位于 `app\build\outputs\apk\debug\app-debug.apk`；lint 报告位于 `app\build\reports\lint-results-debug.html`；单元测试报告位于 `app\build\reports\tests\testDebugUnitTest\index.html`。本轮这些产物均已生成：assembleDebug、lintDebug 和 testDebugUnitTest 均通过；lint 为 0 错误、21 警告，12 项测试全部通过。
+
+本轮目标手机已连接并授权，ADB 实测识别为 REDMI K90 Pro Max（系统型号 25102RKBEC），Android 16／API 36、arm64-v8a、页大小 4096 字节。已安装并启动 APK，用户确认五页、拒绝后重新授权和导出正常；ADB 复核了设备 JSON、重启和权限恢复。各项证据及未覆盖的边界见验收记录。
+
+沙箱内的 ADB 5038 服务打开 USB 句柄时收到 Error 5 拒绝访问。现由用户在普通 PowerShell 启动官方 ADB 服务，使用独立端口 5039；这不是数据线或手机授权故障。以下是服务启动方式，已经运行时不要重复启动，保持该窗口打开：
+
+```powershell
+$adb = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
+& $adb -P 5039 nodaemon server
+```
+
+构建成功后，在另一个 PowerShell 中连接该本机服务并安装：
+
+```powershell
+$adb = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
+& $adb -H 127.0.0.1 -P 5039 devices -l
+# 将下列值替换为 devices 列表里已确认的目标手机序列号。
+# 多台设备时先核对目标，不默认选择第一台。
+$deviceSerial = '<已确认的目标手机序列号>'
+Set-Location -LiteralPath 'D:\操作系统实验\FaceOSLab'
+& $adb -H 127.0.0.1 -P 5039 -s $deviceSerial install -r '.\app\build\outputs\apk\debug\app-debug.apk'
+& $adb -H 127.0.0.1 -P 5039 -s $deviceSerial shell am start -n 'com.faceoslab/.MainActivity'
+```
+
+本轮 ADB 客户端显式使用 `-H 127.0.0.1 -P 5039`，不连接沙箱内原 5038 服务。不要为排查连接终止其他应用或其他 ADB 服务。设备属性证据见 `docs/evidence/adb-device-properties.json`；测试操作与需留存的页面记录见验收文档。
+
+JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.properties` 不强制 daemon 为 UTF-8，避免中文路径导致测试类加载失败。源码、XML 和 JSON 仍使用 UTF-8；不要重新添加 `-Dfile.encoding=UTF-8` 到 Gradle daemon 参数。
+
+## 设备摘要与隐私边界
+
+采集时间为 `SystemClock.elapsedRealtimeNanos()`，表示本次查询开始时自开机起、包含休眠的单调时间，单位纳秒；不把它解释为日期。墙钟仅用于导出文件名。不同字段在一次查询期间依次读取，摘要并非同一瞬间的全设备快照。
+
+导出状态包括 `AVAILABLE`、`UNAVAILABLE`、`UNSUPPORTED`、`NOT_COLLECTED`。值为 0 只有在接口真实返回且语义成立时才有效；缺失值为 `null`。设备信息是系统公开值，不等于商品规格、NPU 可用证明或模型兼容结论。电池电量不等于功耗，系统热等级不等于芯片温度。
+
+Manifest 仅声明 CAMERA；无 INTERNET、广泛存储或后台摄像权限。默认不记录摄像帧、人名、特征向量或设备序列号。摘要含设备与构建信息，导出前由用户主动选择路径。备份规则排除应用数据；厂商设备迁移行为仍需后续真机核对。
+
+## 工程入口与下一阶段
+
+- `app/src/main/java/com/faceoslab/MainActivity.kt`：五页、权限、生命周期刷新和导出。
+- `app/src/main/java/com/faceoslab/DeviceExportViewModel.kt`：导出任务及旋转期间的反馈保留。
+- `app/src/main/java/com/faceoslab/device/DeviceInfoCollector.kt`：只读设备能力查询。
+- `app/src/main/java/com/faceoslab/device/DeviceSnapshot.kt`：字段、可用性约束及 JSON。
+- `app/src/main/java/com/faceoslab/domain/LabState.kt`：有限领域状态及权限状态解析。
+- `app/src/test/`：权限解析及摘要约束的单元测试；不替代 Android 真机测试。
+
+以 2026-11-10 15:30 修订的技术方案为准：**M2 是三模型参考实现、转换契约与 Android 真机固定输入验证**，先取得合法权重来源、固定版本和黄金输出，再逐模型核验原框架、桌面 ORT、Android CPU FP32 的实际执行与资源释放。**CameraX 实时检测闭环属于 M3**。M1 核查完成后等待用户确认，不自动进入 M2。
+
+本阶段没有模型文件，也没有模型再分发授权结论。依赖与后续模型许可边界见 [第三方说明](THIRD_PARTY_NOTICES.md)。

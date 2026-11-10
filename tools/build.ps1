@@ -15,7 +15,9 @@ $env:JAVA_HOME = $JavaHome
 $env:ANDROID_HOME = $AndroidSdk
 $env:GRADLE_USER_HOME = if ($GradleUserHome) { $GradleUserHome } else { Join-Path $projectRoot '.local\gradle' }
 $env:ANDROID_USER_HOME = if ($AndroidUserHome) { $AndroidUserHome } else { Join-Path $projectRoot '.local\android' }
-$buildArgs = @('-p', $projectRoot, 'assembleDebug', 'lintDebug', 'testDebugUnitTest', '--no-daemon', '--console=plain')
+# Keep one preferences location and avoid a nested Kotlin daemon in restricted hosts.
+$env:ANDROID_SDK_HOME = $null
+$buildArgs = @('-p', $projectRoot, 'assembleDebug', 'lintDebug', 'testDebugUnitTest', '-Pkotlin.compiler.execution.strategy=in-process', '--no-daemon', '--no-watch-fs', '--max-workers=2', '--console=plain')
 if ($ProxyHost) {
     $buildArgs += @("-Dhttps.proxyHost=$ProxyHost", "-Dhttps.proxyPort=$ProxyPort", "-Dhttp.proxyHost=$ProxyHost", "-Dhttp.proxyPort=$ProxyPort")
 }
