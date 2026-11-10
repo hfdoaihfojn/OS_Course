@@ -1,0 +1,37 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.faceoslab"
+    compileSdk = 35
+    buildToolsVersion = "35.0.0"
+    defaultConfig {
+        applicationId = "com.faceoslab"
+        minSdk = 27
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0-m1"
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    lint { abortOnError = true }
+}
+
+dependencies {
+    implementation(libs.androidx.core)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime)
+    implementation(libs.androidx.lifecycle.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui)
+    debugImplementation(libs.compose.tooling)
+    testImplementation(libs.junit)
+}

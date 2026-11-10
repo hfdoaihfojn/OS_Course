@@ -1,0 +1,196 @@
+package com.faceoslab
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Process
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.faceoslab.device.DeviceInfoCollector
+import com.faceoslab.device.DeviceSnapshot
+import com.faceoslab.domain.CameraPermissionState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val mainTid = Process.myTid()
+        setContent {
+            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF80D4D2))
+                else lightColorScheme(primary = Color(0xFF145F61))
+            MaterialTheme(colorScheme = colors) { FaceOSApp(this, mainTid) }
+        }
+    }
+}
+
+@Composable
+private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
+    val pages = listOf("实时", "身份", "系统", "实验", "诊断")
+    val symbols = listOf("◎", "人", "≡", "∑", "⌕")
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val prefs = remember { activity.getSharedPreferences("permission_history", 0) }
+    fun permissionGranted() = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(permissionGranted()) }
+    var requested by remember { mutableStateOf(prefs.getBoolean("camera_requested", false)) }
+    var rationale by remember { mutableStateOf(activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) }
+    val permissionState = CameraPermissionState.resolve(granted, requested, rationale)
+    var refresh by remember { mutableIntStateOf(0) }
+    var snapshot by remember { mutableStateOf<DeviceSnapshot?>(null) }
+    var collecting by remember { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingJson by rememberSaveable { mutableStateOf<String?>(null) }
+    val exporter = remember(activity) { ViewModelProvider(activity)[DeviceExportViewModel::class.java] }
+    val exporting by exporter.busy.collectAsStateWithLifecycle()
+    val exportMessage by exporter.message.collectAsStateWithLifecycle()
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = permissionGranted()
+                requested = prefs.getBoolean("camera_requested", false)
+                rationale = activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        prefs.edit().putBoolean("camera_requested", true).apply()
+        requested = true
+        granted = allowed
+        rationale = activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        refresh++
+    }
+    LaunchedEffect(granted, refresh) {
+        collecting = true
+        message = null
+        try {
+            snapshot = withContext(Dispatchers.IO) { DeviceInfoCollector(activity.applicationContext).collect(mainTid) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            snapshot = null
+            message = "设备摘要采集失败：${error.javaClass.simpleName}，请稍后刷新"
+        } finally { collecting = false }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val json = pendingJson
+        pendingJson = null
+        if (uri == null) message = "已取消导出"
+        else if (json == null) message = "摘要已失效，请重新导出"
+        else exporter.export(activity.applicationContext.contentResolver, uri, json)
+    }
+    fun export() {
+        snapshot?.let {
+            message = null
+            exporter.clearFeedback()
+            pendingJson = it.toJson()
+            // Wall clock is used only for the human-readable filename.
+            val date = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+            exportLauncher.launch("FaceOSLab-device-$date.json")
+        }
+    }
+    Scaffold(bottomBar = {
+        NavigationBar {
+            pages.forEachIndexed { index, title ->
+                NavigationBarItem(selected = page == index, onClick = { page = index },
+                    icon = { Text(symbols[index]) }, label = { Text(title) })
+            }
+        }
+    }) { padding ->
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            item {
+                Text("FaceOS Lab", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(pages[page], style = MaterialTheme.typography.headlineLarge)
+                Text("M1 · 环境与原生骨架", style = MaterialTheme.typography.bodyMedium)
+                message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                exportMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            }
+            when (page) {
+                0 -> {
+                    item { InfoCard("前摄尚未接入", "当前仅核验权限与设备能力，不打开摄像头、不采集人脸。实时预览和检测闭环安排在 M3。") }
+                    item {
+                        InfoCard("相机权限", when (permissionState) {
+                            CameraPermissionState.GRANTED -> "已授权。授权状态不代表相机或模型已经运行。"
+                            CameraPermissionState.NOT_REQUESTED -> "未申请。可主动申请以检查权限流程。"
+                            CameraPermissionState.DENIED -> "已拒绝。可再次申请；拒绝不会影响其他页面。"
+                            CameraPermissionState.SETTINGS_REQUIRED -> "已拒绝或系统限制再次弹窗。可在应用设置中检查权限。"
+                        })
+                        Spacer(Modifier.height(12.dp))
+                        if (!granted && (!requested || rationale)) Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text(if (requested) "再次申请相机权限" else "申请相机权限") }
+                        if (!granted && requested) OutlinedButton(onClick = {
+                            try { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))) }
+                            catch (_: android.content.ActivityNotFoundException) { message = "系统未提供应用设置入口，请手动检查" }
+                        }) { Text("打开应用权限设置") }
+                    }
+                    item { InfoCard("模型状态：未接入", "检测、身份特征提取、PAD 均未加载；暂无分析结果。") }
+                }
+                1 -> item { InfoCard("身份管理未接入", "尚未创建模板库，也未注册或保存人脸。后续在取得参与者同意后实现注册、匹配和删除。") }
+                2 -> {
+                    item { InfoCard("当前进程", "主进程 PID：${Process.myPid()}\n主线程 TID：$mainTid\nAI 服务：未接入\nCPU / PSS / 队列 / 推理耗时：未采集") }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(onClick = { refresh++ }, enabled = !collecting) { Text(if (collecting) "采集中" else "刷新摘要") }
+                            OutlinedButton(onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出摘要") }
+                        }
+                        snapshot?.let { Text("单调采集时间：${it.collectedElapsedRealtimeNanos} ns（开机后）", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    items(snapshot?.fields.orEmpty(), key = { it.key }) { field ->
+                        val state = when (field.status.name) {
+                            "AVAILABLE" -> "可用"
+                            "UNSUPPORTED" -> "不支持"
+                            "NOT_COLLECTED" -> "未采集"
+                            else -> "不可获得"
+                        }
+                        InfoCard(field.label, "${field.value ?: state}\n状态：$state\n来源：${field.source}" + (field.note?.let { "\n$it" } ?: ""))
+                    }
+                }
+                3 -> item { InfoCard("尚无实验记录", "性能实验、单/双进程对照与调度策略尚未实现。当前没有 FPS、延迟或准确率数据。") }
+                4 -> {
+                    item { InfoCard("当前能力", "已实现权限状态、设备能力查询及 JSON 导出。模型执行、AIDL、Semaphore、故障注入和 Perfetto 采集均未接入。") }
+                    item { InfoCard("下一阶段入口", "M2：三模型参考实现、转换契约与 Android 真机固定输入验证。需 M1 验收核查和用户确认后开展。") }
+                    item { OutlinedButton(onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出设备摘要") } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, body: String) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
