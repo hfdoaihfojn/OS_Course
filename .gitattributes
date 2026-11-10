@@ -1,2 +1,5 @@
 /gradlew text eol=lf
 /gradlew.bat text eol=crlf
+
+# Keep captured evidence byte-exact for SHA-256 verification.
+/docs/evidence/m1-closeout/** -text
