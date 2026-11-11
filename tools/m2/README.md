@@ -35,3 +35,5 @@ $work = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work'
 正确性测试必须在更换权重、预处理、运行时或优化图后重跑。通过数值回归也不能省略授权真实图像、对齐与PAD场景测试。M2整体是否通过以 docs/acceptance-m2.md 为准，不能只看Gradle或模型加载成功。
 
 桌面几何参考补验：`.local/m2/venv/Scripts/python.exe tools/m2/verify_geometry.py`。解析用例不替代真实图像与Android后处理验证。
+
+独立合成几何补验：`.local/m2/venv/Scripts/python.exe tools/m2/test_geometry.py`。13项含官方对照；需要fetch_models获取锁定源码。它与verify_geometry.py的官方函数解析检查不同，不替代手机/真实图像验证。
