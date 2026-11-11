@@ -33,3 +33,5 @@ $work = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work'
 输出逐头重新与原参考比对，另验embedding余弦、PAD概率/类别；对8次关闭重载的后5个样本进行资源初筛。资源阈值见 docs/models/resource-policy.json，数值误差阈值见 tolerances.json。阈值在相应首次测试前声明；资源初筛不替代长期压力测试。
 
 正确性测试必须在更换权重、预处理、运行时或优化图后重跑。通过数值回归也不能省略授权真实图像、对齐与PAD场景测试。M2整体是否通过以 docs/acceptance-m2.md 为准，不能只看Gradle或模型加载成功。
+
+桌面几何参考补验：`.local/m2/venv/Scripts/python.exe tools/m2/verify_geometry.py`。解析用例不替代真实图像与Android后处理验证。
