@@ -1,10 +1,11 @@
 """Export pinned models; validate upstream -> desktop ORT; generate identical Android fixtures."""
+import subprocess
 import sys,json,hashlib,importlib.util,shutil,datetime,platform
 from pathlib import Path
 import numpy as np
 import torch,onnx,onnxruntime as ort,cv2
 from contracts import prepare,softmax,metrics,crop_box,describe_contract
-ROOT=Path(__file__).resolve().parents[2];LOCAL=ROOT/'.local/m2';EVIDENCE=ROOT/'docs/evidence/m2';ASSETS=LOCAL/'android-assets/m2'
+ROOT=Path(__file__).resolve().parents[2];LOCAL=ROOT/'.local/m2';EVIDENCE=ROOT/'docs/evidence/m2'/('desktop-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));ASSETS=LOCAL/'android-assets/m2'
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def module(name,path):
  s=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
@@ -54,6 +55,8 @@ def main():
   else:
    model=load_torch(mid,weight)
    with torch.no_grad():torch.onnx.export(model,torch.zeros(1,3,dim,dim),str(model_path),opset_version=17,input_names=['input'],output_names=['embedding' if mid=='edgeface_xxs' else 'logits'],do_constant_folding=True,dynamo=False)
+  if not entry.get('converted_onnx_sha256') or sha(model_path)!=entry['converted_onnx_sha256']:
+   raise RuntimeError(f'{mid}: converted ONNX differs from approved lock; explicit review required')
   graph=onnx.load(model_path);onnx.checker.check_model(graph);sess=session(model_path)
   inp=sess.get_inputs()[0];names=[o.name for o in sess.get_outputs()]
   if mid=='scrfd_500m_kps':assert len(names)==9,'KPS contract requires 9 outputs'
@@ -99,11 +102,13 @@ def main():
  fusion=[]
  for label in ['image_center','image_edge']:
   a=np.array(pad_probs['minifas_v2',label]);b=np.array(pad_probs['minifas_v1se_reference',label]);avg=(a+b)/2
+  assert np.allclose(avg.sum(axis=-1),1.,atol=1e-6)
+  assert np.allclose(avg,(a+b)*.5,atol=1e-12)
   fusion.append({'case':label,'v2_scale':2.7,'v1se_scale':4.,'single_v2':a.tolist(),'v1se':b.tolist(),'official_two_model_average':avg.tolist(),'single_class':int(a.argmax()),'fusion_class':int(avg.argmax()),'real_class_index':1,'accuracy_claim':None})
- (EVIDENCE/'desktop-report.json').write_text(json.dumps({'time':datetime.datetime.now(datetime.timezone.utc).isoformat(),'python':platform.python_version(),'torch':torch.__version__,'onnx':onnx.__version__,'ort':ort.__version__,'tolerances_sha256':sha(ROOT/'docs/models/tolerances.json'),'synthetic_only':True,'all_pass':all_pass,'cases':results,'fusion_reference':fusion},indent=2),encoding='utf-8')
+ (EVIDENCE/'desktop-report.json').write_text(json.dumps({'time':datetime.datetime.now(datetime.timezone.utc).isoformat(),'python':platform.python_version(),'torch':torch.__version__,'onnx':onnx.__version__,'ort':ort.__version__,'tolerances_sha256':sha(ROOT/'docs/models/tolerances.json'),'tolerances':policy,'model_lock':lock,'model_lock_sha256':sha(ROOT/'docs/models/model-lock.json'),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'git_diff':subprocess.check_output(['git','diff'],cwd=ROOT,text=True),'script_sha256':sha(Path(__file__)),'synthetic_only':True,'all_pass':all_pass,'cases':results,'fusion_reference':fusion},indent=2),encoding='utf-8')
  np.savez_compressed(EVIDENCE/'desktop-raw-outputs.npz',**raw)
  (ROOT/'docs/models/ModelSpec.json').write_text(json.dumps(specs,indent=2),encoding='utf-8')
- suite={'schema':1,'models':specs,'cases':cases,'atol':atol,'rtol':rtol,'synthetic_only':True}
+ suite={'reference_npz':str((EVIDENCE/'desktop-raw-outputs.npz').relative_to(ROOT)).replace('\\','/'),'schema':1,'models':specs,'cases':cases,'atol':atol,'rtol':rtol,'synthetic_only':True}
  (ASSETS/'suite.json').write_text(json.dumps(suite,indent=2),encoding='utf-8');(EVIDENCE/'fixture-manifest.json').write_text(json.dumps(suite,indent=2),encoding='utf-8')
  assert all_pass,'Numerical comparison failed; do not deploy until investigated'
 if __name__=='__main__':main()

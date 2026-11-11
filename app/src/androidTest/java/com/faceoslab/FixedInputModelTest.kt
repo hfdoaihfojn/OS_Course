@@ -82,13 +82,15 @@ class FixedInputModelTest {
                             val caseId = case.getString("id"); val tensorFile = File(instrumentation.targetContext.cacheDir, "input.f32")
                             tensorFile.writeBytes(read(case.getString("input_file")))
                             check(CpuModel.sha256(tensorFile) == case.getString("input_sha256"))
-                            val input = floats(tensorFile.readBytes()); val item = JSONObject().put("case", caseId); records.put(item)
+                            var input = floats(tensorFile.readBytes()); val item = JSONObject().put("case", caseId); records.put(item)
                             if (case.has("image_file")) {
                                 val bbox = if (case.isNull("bbox")) null else case.getJSONArray("bbox").let { a -> IntArray(4) { a.getInt(it) } }
                                 val prepared = ModelPreprocessing.prepare(id, ModelPreprocessing.Rgb(case.getInt("width"), case.getInt("height"), read(case.getString("image_file"))), bbox)
                                 val prep = compare(input, prepared, 1e-7, 0.0); item.put("preprocessing", prep)
                                 save("${caseId}__android_input.f32", prepared)
                                 check(prep.getBoolean("pass")) { "Portable preprocessing differs" }
+                                input = prepared
+                                item.put("run_input_source", "ModelPreprocessing.prepare")
                             }
                             val start = SystemClock.elapsedRealtimeNanos(); val result = model.run(input)
                             item.put("run_ns", SystemClock.elapsedRealtimeNanos() - start)

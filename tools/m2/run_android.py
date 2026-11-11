@@ -17,6 +17,7 @@ def main():
   if check and r.returncode:raise RuntimeError(history[-1])
   return r.stdout
  metadata={'run_id':run_id,'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'git_status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'resource_policy_sha256':sha(ROOT/'docs/models/resource-policy.json'),'apk':{}}
+ metadata['tolerances']=json.loads((ROOT/'docs/models/tolerances.json').read_text(encoding='utf-8-sig'));metadata['tolerances_sha256']=sha(ROOT/'docs/models/tolerances.json');metadata['model_lock_sha256']=sha(ROOT/'docs/models/model-lock.json');metadata['model_lock']=json.loads((ROOT/'docs/models/model-lock.json').read_text())
  (out/'run-manifest.json').write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding='utf-8')
  for name,path in [('app',ROOT/'app/build/outputs/apk/debug/app-debug.apk'),('test',ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')]:
   metadata['apk'][name]={'path':str(path.relative_to(ROOT)),'sha256':sha(path)}
@@ -39,7 +40,7 @@ def main():
    dest=local/Path(member.name).name
    with archive.extractfile(member) as f:dest.write_bytes(f.read())
  report=json.loads((local/'android-report.json').read_text());(out/'android-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
- suite=json.loads((ASSETS/'suite.json').read_text());reference=np.load(ROOT/'docs/evidence/m2/desktop-raw-outputs.npz')
+ suite=json.loads((ASSETS/'suite.json').read_text());reference_path=ROOT/suite.get('reference_npz','docs/evidence/m2/desktop-raw-outputs.npz');reference=np.load(reference_path)
  policy=json.loads((ROOT/'docs/models/tolerances.json').read_text(encoding='utf-8-sig'))
  resource_policy=json.loads((ROOT/'docs/models/resource-policy.json').read_text())
  comparisons=[];raw={};all_pass=report.get('all_pass',False) and b'OK (1 test)' in result
