@@ -137,7 +137,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
             }
             when (page) {
                 0 -> {
-                    item { InfoCard("前摄尚未接入", "当前仅核验权限与设备能力，不打开摄像头、不采集人脸。实时预览和检测闭环安排在 M3。") }
+                    item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("打开前摄检测（本地、不保存图像）") } }
                     item {
                         InfoCard("相机权限", when (permissionState) {
                             CameraPermissionState.GRANTED -> "已授权。授权状态不代表相机或模型已经运行。"
