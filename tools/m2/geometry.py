@@ -25,12 +25,13 @@ def decode(heads,size=640,threshold=.5,nms=.4,scale=1.,original=(640,640)):
  for stride,(scores,boxes,points) in zip((8,16,32),heads):
   n=size//stride
   if scores.size!=n*n*2 or boxes.shape!=(n*n*2,4) or points.shape!=(n*n*2,10):raise ValueError('head shape')
-  if not all(np.isfinite(v).all() for v in (scores,boxes,points)) or (boxes<0).any() or (scores<0).any() or (scores>1).any():raise ValueError('invalid head values')
+  if not all(np.isfinite(v).all() for v in (scores,boxes,points)) or (scores<0).any() or (scores>1).any():raise ValueError('invalid head values')
   for i in np.flatnonzero(scores.reshape(-1)>=threshold):
    x=(i//2%n)*stride;y=(i//2//n)*stride
    d=boxes[i]*stride;k=points[i].reshape(5,2)*stride+[x,y]
    box=np.array([x-d[0],y-d[1],x+d[2],y+d[3]])/scale
-   box[[0,2]]=np.clip(box[[0,2]],0,original[1]-1);box[[1,3]]=np.clip(box[[1,3]],0,original[0]-1)
+   # Preserve raw coordinates for NMS, as upstream; presentation clipping is separate.
+   if box[2]<=box[0] or box[3]<=box[1]:continue
    rows.append((float(scores.reshape(-1)[i]),box,k/scale))
  rows.sort(key=lambda r:-r[0]);kept=[]
  for row in rows:

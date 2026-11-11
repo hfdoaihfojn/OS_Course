@@ -26,7 +26,7 @@ class GeometryTests(unittest.TestCase):
   heads[0][0][(3*80+3)*2+1]=.9;self.assertEqual(len(decode(heads)),3)
  def test_boundary_and_empty(self):
   heads=[(np.zeros((640//s)**2*2),np.ones(((640//s)**2*2,4)),np.zeros(((640//s)**2*2,10))) for s in (8,16,32)]
-  self.assertEqual(decode(heads),[]);heads[0][0][0]=1;np.testing.assert_array_equal(decode(heads)[0][1],[0,0,8,8])
+  self.assertEqual(decode(heads),[]);heads[0][0][0]=1;np.testing.assert_array_equal(decode(heads)[0][1],[-8,-8,8,8])
  def test_fusion_independent_formula(self):
   a=softmax(np.array([[0.,np.log(2),0.]]));b=softmax(np.array([[np.log(2),0.,0.]]));np.testing.assert_allclose((a+b)/2,[[.375,.375,.25]])
   y,x=np.mgrid[:240,:320];im=np.stack([x%256,y%256,(x+y)%256],-1).astype(np.uint8)
@@ -82,7 +82,7 @@ class ExtendedGeometryTests(unittest.TestCase):
   for kwargs in [{'scale':float('nan')},{'scale':0},{'size':641},{'threshold':-1},{'nms':2},{'original':(0,640)}]:
    with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):decode(heads(),**kwargs)
   with self.assertRaises(ValueError):decode(heads()[:2])
-  for component,value in [(0,np.nan),(0,2),(1,-1),(2,np.inf)]:
+  for component,value in [(0,np.nan),(0,2),(2,np.inf)]:
    h=heads();h[0][component].flat[0]=value
    with self.subTest(component=component,value=value),self.assertRaises(ValueError):decode(h)
 if __name__=='__main__':unittest.main(verbosity=2)

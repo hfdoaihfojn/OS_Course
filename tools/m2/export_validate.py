@@ -1,4 +1,5 @@
 """Export pinned models; validate upstream -> desktop ORT; generate identical Android fixtures."""
+from artifact_guard import publish
 import subprocess
 import sys,json,hashlib,importlib.util,shutil,datetime,platform
 from pathlib import Path
@@ -48,15 +49,14 @@ def main():
   dim=640 if mid=='scrfd_500m_kps' else 112 if mid=='edgeface_xxs' else 80
   model_path=ASSETS/(mid+'.onnx');model=None
   if mid=='scrfd_500m_kps':
-   # Keep official graph and weights unchanged; only freeze input metadata for batch=1,640.
    graph=onnx.load(weight)
    for d,n in zip(graph.graph.input[0].type.tensor_type.shape.dim,[1,3,640,640]):d.ClearField('dim_param');d.dim_value=n
-   onnx.save(graph,model_path)
+   publish(model_path,entry.get('converted_onnx_sha256'),lambda temporary:onnx.save(graph,temporary))
   else:
    model=load_torch(mid,weight)
-   with torch.no_grad():torch.onnx.export(model,torch.zeros(1,3,dim,dim),str(model_path),opset_version=17,input_names=['input'],output_names=['embedding' if mid=='edgeface_xxs' else 'logits'],do_constant_folding=True,dynamo=False)
-  if not entry.get('converted_onnx_sha256') or sha(model_path)!=entry['converted_onnx_sha256']:
-   raise RuntimeError(f'{mid}: converted ONNX differs from approved lock; explicit review required')
+   def write_model(temporary):
+    with torch.no_grad():torch.onnx.export(model,torch.zeros(1,3,dim,dim),str(temporary),opset_version=17,input_names=['input'],output_names=['embedding' if mid=='edgeface_xxs' else 'logits'],do_constant_folding=True,dynamo=False)
+   publish(model_path,entry.get('converted_onnx_sha256'),write_model)
   graph=onnx.load(model_path);onnx.checker.check_model(graph);sess=session(model_path)
   inp=sess.get_inputs()[0];names=[o.name for o in sess.get_outputs()]
   if mid=='scrfd_500m_kps':assert len(names)==9,'KPS contract requires 9 outputs'
@@ -107,8 +107,9 @@ def main():
   fusion.append({'case':label,'v2_scale':2.7,'v1se_scale':4.,'single_v2':a.tolist(),'v1se':b.tolist(),'official_two_model_average':avg.tolist(),'single_class':int(a.argmax()),'fusion_class':int(avg.argmax()),'real_class_index':1,'accuracy_claim':None})
  (EVIDENCE/'desktop-report.json').write_text(json.dumps({'time':datetime.datetime.now(datetime.timezone.utc).isoformat(),'python':platform.python_version(),'torch':torch.__version__,'onnx':onnx.__version__,'ort':ort.__version__,'tolerances_sha256':sha(ROOT/'docs/models/tolerances.json'),'tolerances':policy,'model_lock':lock,'model_lock_sha256':sha(ROOT/'docs/models/model-lock.json'),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'git_diff':subprocess.check_output(['git','diff'],cwd=ROOT,text=True),'script_sha256':sha(Path(__file__)),'synthetic_only':True,'all_pass':all_pass,'cases':results,'fusion_reference':fusion},indent=2),encoding='utf-8')
  np.savez_compressed(EVIDENCE/'desktop-raw-outputs.npz',**raw)
+ report_path=EVIDENCE/'desktop-report.json';report=json.loads(report_path.read_text());report['reference_npz']=str((EVIDENCE/'desktop-raw-outputs.npz').relative_to(ROOT));report['reference_npz_sha256']=sha(EVIDENCE/'desktop-raw-outputs.npz');report_path.write_text(json.dumps(report,indent=2),encoding='utf-8')
  (ROOT/'docs/models/ModelSpec.json').write_text(json.dumps(specs,indent=2),encoding='utf-8')
- suite={'reference_npz':str((EVIDENCE/'desktop-raw-outputs.npz').relative_to(ROOT)).replace('\\','/'),'schema':1,'models':specs,'cases':cases,'atol':atol,'rtol':rtol,'synthetic_only':True}
+ suite={'reference_npz':str((EVIDENCE/'desktop-raw-outputs.npz').relative_to(ROOT)).replace('\\','/'),'reference_npz_sha256':sha(EVIDENCE/'desktop-raw-outputs.npz'),'tolerances_sha256':sha(ROOT/'docs/models/tolerances.json'),'model_lock_sha256':sha(ROOT/'docs/models/model-lock.json'),'schema':1,'models':specs,'cases':cases,'atol':atol,'rtol':rtol,'synthetic_only':True}
  (ASSETS/'suite.json').write_text(json.dumps(suite,indent=2),encoding='utf-8');(EVIDENCE/'fixture-manifest.json').write_text(json.dumps(suite,indent=2),encoding='utf-8')
  assert all_pass,'Numerical comparison failed; do not deploy until investigated'
 if __name__=='__main__':main()
