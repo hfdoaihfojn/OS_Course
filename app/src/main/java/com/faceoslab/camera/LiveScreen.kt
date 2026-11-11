@@ -43,7 +43,8 @@ class LiveScreen:ComponentActivity(){
     val camera=ImageAnalysis.Builder().setTargetRotation(rotation).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
     cameraUseCase=camera;previewUseCase=view
     camera.setAnalyzer(analysis){image->consume(image)}
-    p.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,view,camera);status.text="前摄已开启；等待真实检测";event(0,"CAMERA_BOUND")
+    val group=UseCaseGroup.Builder().addUseCase(view).addUseCase(camera).setViewPort(checkNotNull(preview.viewPort)).build()
+    p.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,group);status.text="前摄已开启；等待真实检测";event(0,"CAMERA_BOUND")
    }catch(e:Exception){status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED")}
   },ContextCompat.getMainExecutor(this))
  }
@@ -51,9 +52,10 @@ class LiveScreen:ComponentActivity(){
   if(!active||!alive.get()||!busy.compareAndSet(false,true)){image.close();event(id,"DROPPED_BUSY_OR_INACTIVE");return}
   var released=false
   try{val start=SystemClock.elapsedRealtimeNanos();val rotation=image.imageInfo.rotationDegrees
-   // Full buffer, rotated upright; source transform uses the same full-buffer coordinates.
-   val source=ImageProxyTransformFactory().apply{isUsingRotationDegrees=true;isUsingCropRect=false}.getOutputTransform(image)
-   val rgb=FrameTransformer.rgb(image.width,image.height,image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation)
+   // Shared viewport crop, rotated upright; source transform uses identical cropped coordinates.
+   val source=ImageProxyTransformFactory().apply{isUsingRotationDegrees=true;isUsingCropRect=true}.getOutputTransform(image)
+   val crop=image.cropRect
+   val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");image.close();released=true;event(id,"SUBMITTED")
    inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");val faces=checkNotNull(detector).detect(rgb);event(id,"RUN_END")
     runOnUiThread{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_APPLY")}else{val target=preview.outputTransform;if(target==null){event(id,"DROPPED_NO_TRANSFORM")}else{
