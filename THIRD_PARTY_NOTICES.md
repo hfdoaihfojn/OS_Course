@@ -33,3 +33,7 @@ M2 经确认后，应分别记录源码、原权重与转换产物的来源、�
 - AndroidX Test runner 1.6.2、ext:junit 1.2.1：Apache-2.0，仅测试依赖。
 - 模型源码、权重、转换产物分别锁定于 `docs/models/source-lock.json`、`model-lock.json`、`ModelSpec.json`；许可文本/模型卡见 `docs/models/licenses/`，具体适用边界见 `docs/models/contracts.md`。模型不进入Git；本机测试APK不构成对外分发授权。
 - 仅电脑转换环境：PyTorch/torchvision（BSD-style）、timm（Apache-2.0）、ONNX（Apache-2.0）、NumPy（BSD）、OpenCV（Apache-2.0）、Pillow（HPND）；精确版本和传递依赖见 tools/m2/requirements-lock.txt。第三方参考源码在忽略目录按固定commit获取，不冒充本项目原创代码。
+
+## M3 本机检测
+
+新增CameraX camera-camera2、camera-lifecycle、camera-view 1.4.2（AndroidX），固定版本见app/build.gradle.kts。主APK现在包含M2已锁定的SCRFD检测权重，不再只有测试APK包含模型；继续遵守InsightFace预训练非商业研究条款。本机安装不代表公开再分发已获许可。权重仍不进入Git，合法获取/转换入口保持M2脚本。

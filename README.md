@@ -102,3 +102,9 @@ JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.
 ## M2 固定输入验证入口
 
 用户已于2026-11-10有条件放行M1并授权M2，M1延期项不关闭。M2使用官方锁定权重、PyTorch/官方ONNX参考、桌面ORT和Android CPU固定输入验证；步骤见 `tools/m2/README.md`，许可/契约见 `docs/models/contracts.md`，实时验收状态见 `docs/acceptance-m2.md`。模型只进入本机测试APK，主App没有提前接入M3/M4业务。
+
+## M3 前摄检测（当前开发中）
+
+M2已获用户有条件关闭，当前执行M3，阶段状态以PROJECT_STATUS.md为准。已有SCRFD转换产物时先执行`.local/m2/venv/Scripts/python.exe tools/m3/prepare_assets.py`，校验M2锁后复制到忽略目录`.local/m3/assets/m3`；再使用tools/m2/build.ps1执行现有完整构建。主APK新增本地SCRFD，身份/PAD仍不接入。
+
+实时页主动打开前摄检测；返回/关闭释放，后台停止分析。只在已授权场景使用，不保存或上传图像。事件日志tag为FaceOSFrame，仅含ID/时间/PID/TID/状态。M3验收边界与已知慢响应见docs/acceptance-m3.md。不要将仓库中的旧M1/M2阶段说明当作当前功能快照。
