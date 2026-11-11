@@ -1,12 +1,12 @@
 """Export pinned models; validate upstream -> desktop ORT; generate identical Android fixtures."""
-from artifact_guard import publish
+from artifact_guard import publish,publish_validated
 import subprocess
 import sys,json,hashlib,importlib.util,shutil,datetime,platform
 from pathlib import Path
 import numpy as np
 import torch,onnx,onnxruntime as ort,cv2
 from contracts import prepare,softmax,metrics,crop_box,describe_contract
-ROOT=Path(__file__).resolve().parents[2];LOCAL=ROOT/'.local/m2';EVIDENCE=ROOT/'docs/evidence/m2'/('desktop-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));ASSETS=LOCAL/'android-assets/m2'
+ROOT=Path(__file__).resolve().parents[2];LOCAL=ROOT/'.local/m2';EVIDENCE=ROOT/'docs/evidence/m2'/('desktop-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));APPROVED_ASSETS=LOCAL/'android-assets/m2';ASSETS=LOCAL/'staging'/EVIDENCE.name
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def module(name,path):
  s=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
@@ -108,8 +108,8 @@ def main():
  (EVIDENCE/'desktop-report.json').write_text(json.dumps({'time':datetime.datetime.now(datetime.timezone.utc).isoformat(),'python':platform.python_version(),'torch':torch.__version__,'onnx':onnx.__version__,'ort':ort.__version__,'tolerances_sha256':sha(ROOT/'docs/models/tolerances.json'),'tolerances':policy,'model_lock':lock,'model_lock_sha256':sha(ROOT/'docs/models/model-lock.json'),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'git_diff':subprocess.check_output(['git','diff'],cwd=ROOT,text=True),'script_sha256':sha(Path(__file__)),'synthetic_only':True,'all_pass':all_pass,'cases':results,'fusion_reference':fusion},indent=2),encoding='utf-8')
  np.savez_compressed(EVIDENCE/'desktop-raw-outputs.npz',**raw)
  report_path=EVIDENCE/'desktop-report.json';report=json.loads(report_path.read_text());report['reference_npz']=str((EVIDENCE/'desktop-raw-outputs.npz').relative_to(ROOT));report['reference_npz_sha256']=sha(EVIDENCE/'desktop-raw-outputs.npz');report_path.write_text(json.dumps(report,indent=2),encoding='utf-8')
- (ROOT/'docs/models/ModelSpec.json').write_text(json.dumps(specs,indent=2),encoding='utf-8')
+
  suite={'reference_npz':str((EVIDENCE/'desktop-raw-outputs.npz').relative_to(ROOT)).replace('\\','/'),'reference_npz_sha256':sha(EVIDENCE/'desktop-raw-outputs.npz'),'tolerances_sha256':sha(ROOT/'docs/models/tolerances.json'),'model_lock_sha256':sha(ROOT/'docs/models/model-lock.json'),'schema':1,'models':specs,'cases':cases,'atol':atol,'rtol':rtol,'synthetic_only':True}
  (ASSETS/'suite.json').write_text(json.dumps(suite,indent=2),encoding='utf-8');(EVIDENCE/'fixture-manifest.json').write_text(json.dumps(suite,indent=2),encoding='utf-8')
- assert all_pass,'Numerical comparison failed; do not deploy until investigated'
+ publish_validated(all_pass,ASSETS,APPROVED_ASSETS,ROOT/'docs/models/ModelSpec.json',json.dumps(specs,indent=2).encode('utf-8'))
 if __name__=='__main__':main()

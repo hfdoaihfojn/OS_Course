@@ -1,5 +1,5 @@
 """Install local probe APKs, execute real device tests, pull outputs, independently compare."""
-from artifact_guard import verify
+from artifact_guard import verify,validate_apk
 import argparse,datetime,hashlib,io,json,subprocess,tarfile,time
 from pathlib import Path
 import numpy as np
@@ -17,6 +17,11 @@ def main():
   (out/'commands.json').write_text(json.dumps(history,ensure_ascii=False,indent=2),encoding='utf-8')
   if check and r.returncode:raise RuntimeError(history[-1])
   return r.stdout
+ try:
+  gate=validate_apk(ROOT,ASSETS,ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk')
+  (out/'asset-gate.json').write_text(json.dumps(gate,indent=2))
+ except Exception as error:
+  (out/'asset-gate.json').write_text(json.dumps({'pass':False,'error':str(error)},indent=2));raise
  suite=json.loads((ASSETS/'suite.json').read_text());reference_path=ROOT/suite['reference_npz']
  verify(reference_path,suite.get('reference_npz_sha256'))
  verify(ROOT/'docs/models/tolerances.json',suite.get('tolerances_sha256'))
