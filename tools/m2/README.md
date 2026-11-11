@@ -16,7 +16,7 @@ py -3.12 -m venv .local/m2/venv
 编译（依实际电脑填写路径）：
 
 ```powershell
-$work = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work'
+$work = 'D:\操作系统实验\开发环境\faceos-lab-m1-m2\work'
 .\tools\m2\build.ps1 -JavaHome 'C:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2023.1.2\jbr' -AndroidSdk "$work\android-sdk" -GradleUserHome "$work\gradle-home" -AndroidUserHome "$work\android-user" -ProxyHost 127.0.0.1 -ProxyPort 7897 -DirectMavenCentral
 ```
 

@@ -22,7 +22,7 @@ Android 原生实验工程，当前阶段为“环境盘点与可编译原生骨
 工程提供 `tools/build.ps1`，依次执行 assembleDebug、lintDebug、testDebugUnitTest。以下 PowerShell 命令使用本轮实际工具路径，只修改当前进程环境。换电脑时将路径改为实际 JDK、SDK 和可写缓存目录；不要提交本机路径、代理或签名配置。
 
 ```powershell
-$taskWork = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work'
+$taskWork = 'D:\操作系统实验\开发环境\faceos-lab-m1-m2\work'
 $jdkPath = 'C:\Program Files\JetBrains\IntelliJ IDEA Community Edition 2023.1.2\jbr'
 $sdkPath = Join-Path $taskWork 'android-sdk'
 # 清除当前进程继承的旧变量，避免与 ANDROID_USER_HOME 的不同路径冲突。
@@ -51,14 +51,14 @@ $buildOptions = @{
 沙箱内的 ADB 5038 服务打开 USB 句柄时收到 Error 5 拒绝访问。现由用户在普通 PowerShell 启动官方 ADB 服务，使用独立端口 5039；这不是数据线或手机授权故障。以下是服务启动方式，已经运行时不要重复启动，保持该窗口打开：
 
 ```powershell
-$adb = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
+$adb = 'D:\操作系统实验\开发环境\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
 & $adb -P 5039 nodaemon server
 ```
 
 构建成功后，在另一个 PowerShell 中连接该本机服务并安装：
 
 ```powershell
-$adb = 'C:\Users\liu\Documents\Codex\2026-11-10\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
+$adb = 'D:\操作系统实验\开发环境\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
 & $adb -H 127.0.0.1 -P 5039 devices -l
 # 将下列值替换为 devices 列表里已确认的目标手机序列号。
 # 多台设备时先核对目标，不默认选择第一台。
