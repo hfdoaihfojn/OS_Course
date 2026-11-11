@@ -152,7 +152,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                             catch (_: android.content.ActivityNotFoundException) { message = "系统未提供应用设置入口，请手动检查" }
                         }) { Text("打开应用权限设置") }
                     }
-                    item { InfoCard("模型状态：未接入", "检测、身份特征提取、PAD 均未加载；暂无分析结果。") }
+                    item { InfoCard("检测入口已接入", "打开前摄检测后加载本地 SCRFD；关闭页面释放。身份识别与 PAD 尚未接入，检测不代表身份或活体判断。") }
                 }
                 1 -> item { InfoCard("身份管理未接入", "尚未创建模板库，也未注册或保存人脸。后续在取得参与者同意后实现注册、匹配和删除。") }
                 2 -> {
@@ -176,8 +176,8 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                 }
                 3 -> item { InfoCard("尚无实验记录", "性能实验、单/双进程对照与调度策略尚未实现。当前没有 FPS、延迟或准确率数据。") }
                 4 -> {
-                    item { InfoCard("当前能力", "已实现权限状态、设备能力查询及 JSON 导出。模型执行、AIDL、Semaphore、故障注入和 Perfetto 采集均未接入。") }
-                    item { InfoCard("下一阶段入口", "M2：三模型参考实现、转换契约与 Android 真机固定输入验证。需 M1 验收核查和用户确认后开展。") }
+                    item { InfoCard("当前能力", "已实现设备摘要、前摄 SCRFD 检测与基础事件日志。AIDL、Semaphore 及完整 Perfetto 实验尚未接入。") }
+                    item { InfoCard("下一阶段入口", "当前执行 M3 前摄检测验收。M4 身份与活体业务须在 M3 验收及用户确认后开展。") }
                     item { OutlinedButton(onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出设备摘要") } }
                 }
             }

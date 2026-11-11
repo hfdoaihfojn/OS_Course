@@ -57,7 +57,7 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");image.close();released=true;event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");val faces=checkNotNull(detector).detect(rgb);event(id,"RUN_END")
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};event(id,"RUN_END")
     runOnUiThread{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_APPLY")}else{val target=preview.outputTransform;if(target==null){event(id,"DROPPED_NO_TRANSFORM")}else{
      val transform=CoordinateTransform(source,target);overlay.faces=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);Triple(rect,points,f.score)};overlay.invalidate();status.text="检测 ${faces.size} 人；回调至应用 ${(SystemClock.elapsedRealtimeNanos()-start)/1000000} ms；帧 $id";event(id,"APPLIED")}}
     }finally{busy.set(false)}}
