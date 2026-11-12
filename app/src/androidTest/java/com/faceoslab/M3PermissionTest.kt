@@ -10,6 +10,11 @@ class M3PermissionTest {
  @Test fun deniedCameraActivityDoesNotStartCamera(){
   val i=InstrumentationRegistry.getInstrumentation();val context=i.targetContext
   assertEquals(PackageManager.PERMISSION_DENIED,context.checkSelfPermission(Manifest.permission.CAMERA))
+  // Instrumentation startup may kill a pre-launched app. Foreground setup must be in this process.
+  if(InstrumentationRegistry.getArguments().getString("foregroundSetup")=="true") {
+   android.os.ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand("am start -W -n com.faceoslab/.MainActivity")).use{it.readBytes()}
+   i.waitForIdleSync()
+  }
   val activity=i.startActivitySync(Intent(context,LiveScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   i.waitForIdleSync()
   i.runOnMainSync{assertFalse(activity.isFinishing)
