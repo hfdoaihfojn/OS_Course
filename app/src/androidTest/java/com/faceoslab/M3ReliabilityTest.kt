@@ -30,6 +30,17 @@ class M3ReliabilityTest {
  }
  private fun finish(a:LiveScreen){scenario.close();await{events.any{it.second=="MODEL_CLOSED"}};M3TestHooks.reset()}
  @Test fun modelLoadFailureVisibleAndNoBinding(){M3TestHooks.beforeModel={throw IllegalStateException("injected")};val a=launch();try{await{events.any{it.second.startsWith("MODEL_FAILED_")}};inst.waitForIdleSync();inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("模型加载失败"));assertEquals(0,a.diagnostics().second)}}finally{finish(a)}}
+ @Test fun modelFailureSurvivesStopStartWithoutReloadOrBinding(){
+  M3TestHooks.beforeModel={throw IllegalStateException("injected")};val a=launch()
+  try{await{events.any{it.second.startsWith("MODEL_FAILED_")}};inst.waitForIdleSync()
+   inst.runOnMainSync{assertEquals("模型加载失败，请关闭后重试",a.diagnostics().third);a.seedOverlayForTest()}
+   scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+   inst.runOnMainSync{assertEquals(0,a.faceCountForTest());assertEquals("模型加载失败，请关闭后重试",a.diagnostics().third)}
+   scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);inst.waitForIdleSync()
+   inst.runOnMainSync{assertEquals(0,a.faceCountForTest());assertEquals("模型加载失败，请关闭后重试",a.diagnostics().third);assertEquals(1,a.diagnostics().first);assertEquals(0,a.diagnostics().second)}
+   assertEquals(1,events.count{it.second=="MODEL_START"});assertFalse(events.any{it.second in listOf("MODEL_READY","BIND_ELIGIBLE","CAMERA_BOUND","APPLIED")})
+  }finally{finish(a)}
+ }
  @Test fun destroyDuringInitializationClosesLateModelWithoutBinding(){val entered=CountDownLatch(1);val release=CountDownLatch(1);M3TestHooks.beforeModel={entered.countDown();check(release.await(15,TimeUnit.SECONDS))};val a=launch();try{assertTrue(entered.await(10,TimeUnit.SECONDS));scenario.close();release.countDown();await{events.any{it.second=="MODEL_CLOSED"}};assertFalse(events.any{it.second=="CAMERA_BOUND"})}finally{release.countDown();M3TestHooks.reset()}}
  @Test fun stopDuringInitializationDoesNotBind(){
   val entered=CountDownLatch(1);val release=CountDownLatch(1)

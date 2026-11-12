@@ -43,21 +43,26 @@ def audit(text,require_closed=False):
  # Legacy captures have no explicit generation: only recorded lifecycle invalidations are provable.
  generation_coverage={}
  for session,stream in timeline.items():
-  active=None;destroyed=False;epoch=0;callbacks={}
+  active=None;destroyed=False;started=False;epoch=0;callbacks={}
+  start_in_capture=any(e[1]=='0' and e[2]=='START' for e in stream)
   generation_coverage[session]='explicit' if all(e[3] is not None for e in stream) else 'legacy lifecycle only'
   for ns,frame,name,gen in sorted(stream,key=lambda e:e[0]):
    if frame=='0':
     if name=='START':
      if destroyed or active is True:errors.append([session,'illegal START after destroy or duplicate start'])
-     active=True
+     active=True;started=True
     elif name=='STOP':
      if destroyed or active is False or (require_closed and active is None):errors.append([session,'illegal STOP without active START'])
      active=False;epoch+=1
     elif name=='DESTROY':
      if destroyed or active is True:errors.append([session,'illegal DESTROY while started or duplicate destroy'])
      destroyed=True;active=False;epoch+=1
-    elif name=='INVALIDATED':epoch+=1
-   elif name=='CALLBACK':callbacks[frame]=(epoch,gen,active is not False and not destroyed)
+    elif name=='INVALIDATED':
+     if destroyed:errors.append([session,'INVALIDATED after DESTROY'])
+     epoch+=1
+   elif name=='CALLBACK':
+    if not started and (require_closed or start_in_capture):errors.append([(session,frame),'CALLBACK before first START'])
+    callbacks[frame]=(epoch,gen,active is not False and not destroyed)
    elif name=='APPLIED':
     captured=callbacks.get(frame)
     if destroyed or active is not True:errors.append([(session,frame),'apply outside active session'])

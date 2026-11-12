@@ -24,6 +24,7 @@ class LiveScreen:ComponentActivity(){
  @Volatile private var active=false
  private var cameraUseCase:ImageAnalysis?=null;private var previewUseCase:Preview?=null;private var orientation:android.view.OrientationEventListener?=null
  @Volatile private var ready=false
+ @Volatile private var modelFailure:String?=null
  private var bindEpoch:Long?=null
  private var modelStarts=0;private var cameraBindings=0
  internal fun diagnostics()=Triple(modelStarts,cameraBindings,status.text.toString())
@@ -48,10 +49,10 @@ class LiveScreen:ComponentActivity(){
   try { modelStarts++;event(0,"MODEL_START");inference.execute {
    try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);ready=true;event(0,"MODEL_READY")
     main.post { if(alive.get() && active) preview.post { bind() } }
-   } catch(e:Exception) { event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults();status.text="模型加载失败，请关闭后重试"} } }
-  }} catch(e:java.util.concurrent.RejectedExecutionException) { event(0,"MODEL_REJECTED");status.text="模型任务不可用，请关闭后重试" }
+   } catch(e:Exception) { modelFailure="模型加载失败，请关闭后重试";event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults()} } }
+  }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure="模型任务不可用，请关闭后重试";event(0,"MODEL_REJECTED");clearResults() }
  }
- private fun clearResults(){overlay.faces=emptyList();overlay.invalidate();status.text="等待新的检测结果"}
+ private fun clearResults(){overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
   event(0,"BIND_ELIGIBLE");if(M3TestHooks.suppressCamera)return

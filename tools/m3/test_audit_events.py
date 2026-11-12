@@ -22,4 +22,17 @@ class AuditTest(unittest.TestCase):
   self.assertFalse(audit(text,True)['pass'])
  def test_new_callback_after_restart(self):self.assertTrue(audit(self.text(['START','STOP','START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY']),True)['pass'])
  def test_closed_capture_cannot_begin_with_stop(self):self.assertFalse(audit(self.text(['STOP','START','STOP','DESTROY']),True)['pass'])
+ def test_callback_before_first_start(self):
+  for names in [['CALLBACK','DROPPED_BUSY_OR_INACTIVE','START','STOP','DESTROY'],['CALLBACK','START','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY']]:
+   for closed in (False,True):self.assertFalse(audit(self.text(names),closed)['pass'])
+ def test_invalidated_after_destroy(self):self.assertFalse(audit(self.text(['START','STOP','DESTROY','INVALIDATED']),True)['pass'])
+ def test_rotation_new_generation_continues(self):
+  names=['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','INVALIDATED','RUN_END','CANCELLED_BEFORE_APPLY','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY']
+  lines=[];frame=0;gen=0
+  for i,name in enumerate(names):
+   if name=='CALLBACK':frame+=1
+   if name in ('INVALIDATED','STOP','DESTROY'):gen+=1
+   current=0 if name in ('START','STOP','DESTROY','INVALIDATED') else frame
+   lines.append(f'session=s frameId={current} requestId={current} event={name} ns={i} generation={gen}')
+  self.assertTrue(audit('\n'.join(lines),True)['pass'])
 if __name__=='__main__':unittest.main()
