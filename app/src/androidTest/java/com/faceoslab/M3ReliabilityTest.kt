@@ -41,5 +41,29 @@ class M3ReliabilityTest {
  @Test fun runFailureReleasesFrameAndBusy(){M3TestHooks.beforeRun={throw IllegalStateException("injected")};checkFrameFailure("FAILED_RUN")}
  @Test fun uiApplyFailureContainedAndBusyReleased(){M3TestHooks.beforeApply={throw IllegalArgumentException("injected transform")};checkFrameFailure("FAILED_APPLY")}
  @Test fun rejectedExecutorAndCloseFallback(){checkFrameFailure("FAILED_CONVERT_OR_SUBMIT",true)}
+ @Test fun stopStartInvalidatesTextAndRejectsOldGeneration(){
+  val a=launch()
+  try{await{events.any{it.second=="MODEL_READY"}};var old=0L
+   inst.runOnMainSync{old=a.epochForTest();a.applyForTest(101,old)};inst.waitForIdleSync()
+   inst.runOnMainSync{assertEquals(1,a.faceCountForTest());assertTrue(a.diagnostics().third.contains("帧 101"))}
+   scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+   inst.runOnMainSync{assertEquals(0,a.faceCountForTest());assertFalse(a.diagnostics().third.contains("帧"));assertFalse(a.diagnostics().third.contains("人"))}
+   scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+   inst.runOnMainSync{assertEquals("等待新的检测结果",a.diagnostics().third);a.applyForTest(102,old)};inst.waitForIdleSync()
+   inst.runOnMainSync{assertEquals(0,a.faceCountForTest());assertEquals("等待新的检测结果",a.diagnostics().third);a.applyForTest(103,a.epochForTest())};inst.waitForIdleSync()
+   inst.runOnMainSync{assertEquals(1,a.faceCountForTest());assertTrue(a.diagnostics().third.contains("帧 103"))}
+   assertTrue(events.any{it.first==102L && it.second=="CANCELLED_BEFORE_APPLY"});assertFalse(events.any{it.first==102L && it.second=="APPLIED"})
+  }finally{finish(a)}
+ }
+ @Test fun synchronousProviderFailureClearsPendingAndAllowsRetry(){checkSynchronousBindingFailure(false)}
+ @Test fun synchronousListenerFailureClearsPendingAndAllowsRetry(){checkSynchronousBindingFailure(true)}
+ private fun checkSynchronousBindingFailure(listener:Boolean){val a=launch();val attempts=AtomicInteger()
+  try{await{events.any{it.second=="MODEL_READY"}};inst.waitForIdleSync()
+   val fault:()->Unit={attempts.incrementAndGet();throw IllegalStateException("injected synchronous camera initialization")}
+   if(listener)M3TestHooks.beforeListener=fault else M3TestHooks.beforeProvider=fault
+   inst.runOnMainSync{M3TestHooks.suppressCamera=false;try{repeat(2){a.retryBindingForTest();assertFalse(a.bindingPendingForTest());assertEquals(0,a.faceCountForTest());assertTrue(a.diagnostics().third.startsWith("相机启动失败"))}}finally{M3TestHooks.suppressCamera=true}}
+   assertEquals(2,attempts.get());assertEquals(0,a.diagnostics().second)
+  }finally{finish(a)}
+ }
  private fun checkFrameFailure(prefix:String,reject:Boolean=false){val a=launch();try{await{events.any{it.second=="MODEL_READY"}};if(reject)a.rejectInferenceForTest();inst.runOnMainSync{a.seedOverlayForTest();assertEquals(1,a.faceCountForTest())};val closes=AtomicInteger();a.consume(syntheticImage(closed=closes));await{events.any{it.first==1L && it.second.startsWith(prefix)}};await{!a.busyForTest()};assertEquals(1,closes.get());assertEquals(1,events.count{it.first==1L && it.second.startsWith("FAILED_")});assertFalse(events.any{it.first==1L && it.second=="APPLIED"});inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("检测失败"));assertEquals(0,a.faceCountForTest())}}finally{finish(a)}}
 }

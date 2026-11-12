@@ -1,8 +1,8 @@
 import unittest
 from audit_events import audit
 class AuditTest(unittest.TestCase):
- def text(self,names):return '\n'.join(f'session=s frameId={0 if n in ("START","DESTROY") else 1} requestId={0 if n in ("START","DESTROY") else 1} event={n} ns={i}' for i,n in enumerate(names))
- def test_success(self):self.assertTrue(audit(self.text(['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','DESTROY']),True)['pass'])
+ def text(self,names):return '\n'.join(f'session=s frameId={0 if n in ("START","STOP","DESTROY","INVALIDATED") else 1} requestId={0 if n in ("START","STOP","DESTROY","INVALIDATED") else 1} event={n} ns={i}' for i,n in enumerate(names))
+ def test_success(self):self.assertTrue(audit(self.text(['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY']),True)['pass'])
  def test_duplicate_callback(self):self.assertFalse(audit(self.text(['CALLBACK','CALLBACK','DROPPED_BUSY_OR_INACTIVE']))['pass'])
  def test_illegal_transition(self):self.assertFalse(audit(self.text(['CALLBACK','RUN_START','APPLIED']))['pass'])
  def test_pair_without_start(self):self.assertFalse(audit(self.text(['CALLBACK','ORT_END','FAILED_RUN']))['pass'])
@@ -10,4 +10,15 @@ class AuditTest(unittest.TestCase):
  def test_capture_boundary(self):r=audit(self.text(['CONVERTED','SUBMITTED','RUN_START']),True);self.assertFalse(r['pass']);self.assertTrue(r['partial_frames']);self.assertTrue(r['pending_at_capture'])
  def test_after_terminal(self):self.assertFalse(audit(self.text(['CALLBACK','DROPPED_BUSY_OR_INACTIVE','CONVERTED']))['pass'])
  def test_unpaired_success(self):self.assertFalse(audit(self.text(['CALLBACK','CONVERTED','SUBMITTED','RUN_START','ORT_START','RUN_END','APPLIED']))['pass'])
+ def test_destroy_cannot_restart_and_apply(self):self.assertFalse(audit(self.text(['DESTROY','START','STOP','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED']),True)['pass'])
+ def test_old_frame_cannot_apply_after_restart(self):self.assertFalse(audit(self.text(['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','STOP','START','RUN_END','APPLIED','STOP','DESTROY']),True)['pass'])
+ def test_inflight_cancel_after_stop_is_legal(self):self.assertTrue(audit(self.text(['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','STOP','RUN_END','CANCELLED_BEFORE_APPLY','DESTROY']),True)['pass'])
+ def test_duplicate_start_and_stop(self):
+  for names in [['START','START','STOP','DESTROY'],['START','STOP','STOP','DESTROY']]:self.assertFalse(audit(self.text(names),True)['pass'])
+ def test_rotation_invalidates_frame(self):self.assertFalse(audit(self.text(['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','INVALIDATED','RUN_END','APPLIED','STOP','DESTROY']),True)['pass'])
+ def test_explicit_generation_mismatch(self):
+  text=self.text(['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY'])
+  text='\n'.join(line+(' generation=2' if 'event=APPLIED ' in line else ' generation=1') for line in text.splitlines())
+  self.assertFalse(audit(text,True)['pass'])
+ def test_new_callback_after_restart(self):self.assertTrue(audit(self.text(['START','STOP','START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY']),True)['pass'])
 if __name__=='__main__':unittest.main()
