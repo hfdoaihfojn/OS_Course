@@ -51,7 +51,7 @@ def audit(text,require_closed=False):
      if destroyed or active is True:errors.append([session,'illegal START after destroy or duplicate start'])
      active=True
     elif name=='STOP':
-     if destroyed or active is False:errors.append([session,'illegal STOP after destroy or duplicate stop'])
+     if destroyed or active is False or (require_closed and active is None):errors.append([session,'illegal STOP without active START'])
      active=False;epoch+=1
     elif name=='DESTROY':
      if destroyed or active is True:errors.append([session,'illegal DESTROY while started or duplicate destroy'])

@@ -21,4 +21,5 @@ class AuditTest(unittest.TestCase):
   text='\n'.join(line+(' generation=2' if 'event=APPLIED ' in line else ' generation=1') for line in text.splitlines())
   self.assertFalse(audit(text,True)['pass'])
  def test_new_callback_after_restart(self):self.assertTrue(audit(self.text(['START','STOP','START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','RUN_END','APPLIED','STOP','DESTROY']),True)['pass'])
+ def test_closed_capture_cannot_begin_with_stop(self):self.assertFalse(audit(self.text(['STOP','START','STOP','DESTROY']),True)['pass'])
 if __name__=='__main__':unittest.main()
