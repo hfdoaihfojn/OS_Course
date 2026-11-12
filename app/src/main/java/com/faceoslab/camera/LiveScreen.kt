@@ -27,6 +27,7 @@ class LiveScreen:ComponentActivity(){
  private var bindEpoch:Long?=null
  private var modelStarts=0;private var cameraBindings=0
  internal fun diagnostics()=Triple(modelStarts,cameraBindings,status.text.toString())
+ internal fun sessionForTest()=session
  internal fun busyForTest()=busy.get()
  internal fun seedOverlayForTest(){overlay.faces=listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f))}
  internal fun faceCountForTest()=overlay.faces.size
@@ -35,14 +36,14 @@ class LiveScreen:ComponentActivity(){
  private var detector:ScrfdDetector?=null;private var provider:ProcessCameraProvider?=null
  private lateinit var preview:PreviewView;private lateinit var overlay:Overlay;private lateinit var status:TextView
  private val session=java.util.UUID.randomUUID().toString()
- private fun event(id:Long,name:String){M3TestHooks.event?.invoke(id,name);android.util.Log.i("FaceOSFrame","session=$session frameId=$id requestId=$id event=$name ns=${SystemClock.elapsedRealtimeNanos()} pid=${android.os.Process.myPid()} tid=${android.os.Process.myTid()}")}
+ private fun event(id:Long,name:String){M3TestHooks.event?.invoke(session,id,name);android.util.Log.i("FaceOSFrame","session=$session frameId=$id requestId=$id event=$name ns=${SystemClock.elapsedRealtimeNanos()} pid=${android.os.Process.myPid()} tid=${android.os.Process.myTid()}")}
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};status=TextView(this).apply{text="仅本地实时检测，不保存图像。准备模型…"};layout.addView(status)
   layout.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
   val frame=FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay);layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
   androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(layout){v,insets->val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());val margin=(16*resources.displayMetrics.density).toInt();v.setPadding(bars.left+margin,bars.top,bars.right+margin,bars.bottom);insets}
   androidx.core.view.ViewCompat.requestApplyInsets(layout)
-  orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};if(cameraUseCase?.targetRotation!=rotation){generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;overlay.faces=emptyList();overlay.invalidate()}}}
+  orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;overlay.faces=emptyList();overlay.invalidate()}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
   try { modelStarts++;event(0,"MODEL_START");inference.execute {
    try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);ready=true;event(0,"MODEL_READY")
