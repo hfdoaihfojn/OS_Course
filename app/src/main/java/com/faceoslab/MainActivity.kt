@@ -131,7 +131,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
             item {
                 Text("FaceOS Lab", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(pages[page], style = MaterialTheme.typography.headlineLarge)
-                Text("M1 · 环境与原生骨架", style = MaterialTheme.typography.bodyMedium)
+                Text("M3 · 前摄与实时检测", style = MaterialTheme.typography.bodyMedium)
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 exportMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }

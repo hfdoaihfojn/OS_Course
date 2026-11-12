@@ -5,6 +5,14 @@ object FrameTransformer {
  data class Plane(val data: ByteBuffer, val row: Int, val pixel: Int)
  fun rgb(w:Int,h:Int,planes:List<Plane>,rotation:Int,left:Int=0,top:Int=0):ModelPreprocessing.Rgb {
   require(rotation in listOf(0,90,180,270));require(planes.size==3)
+  require(w>0 && h>0 && left>=0 && top>=0 && w.toLong()*h*3<=Int.MAX_VALUE)
+  for((index,p) in planes.withIndex()) {
+   require(p.row>0 && p.pixel>0)
+   val right=(left.toLong()+w-1)/(if(index==0)1 else 2)
+   val bottom=(top.toLong()+h-1)/(if(index==0)1 else 2)
+   require(right*p.pixel<p.row) { "Crop exceeds row stride" }
+   require(p.data.position().toLong()+bottom*p.row+right*p.pixel<p.data.limit()) { "Plane buffer too short" }
+  }
   val ow=if(rotation%180==0)w else h; val oh=if(rotation%180==0)h else w
   val out=ByteArray(ow*oh*3)
   fun read(p:Int,x:Int,y:Int):Int {val a=planes[p];return a.data.get(a.data.position()+y*a.row+x*a.pixel).toInt() and 255}

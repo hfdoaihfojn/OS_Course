@@ -8,15 +8,22 @@ object ModelPreprocessing {
     data class Rgb(val width: Int, val height: Int, val bytes: ByteArray) {
         init { require(width > 0 && height > 0 && bytes.size.toLong() == width.toLong() * height * 3) }
     }
-    fun prepare(model: String, image: Rgb, bbox: IntArray? = null): FloatArray {
+    fun prepare(model: String, image: Rgb, bbox: IntArray? = null, profile: ((String) -> Unit)? = null): FloatArray {
         return when (model) {
             "scrfd_500m_kps" -> {
                 val scale = min(640.0 / image.width, 640.0 / image.height)
                 val width = (image.width * scale).toInt(); val height = (image.height * scale).toInt()
+                profile?.invoke("RESIZE_START")
                 val resized = resize(image, width, height)
+                profile?.invoke("RESIZE_END")
+                profile?.invoke("PAD_START")
                 val padded = ByteArray(640 * 640 * 3)
                 for (y in 0 until height) resized.bytes.copyInto(padded, y * 640 * 3, y * width * 3, (y + 1) * width * 3)
-                chw(Rgb(640, 640, padded), false) { (it - 127.5f) / 128f }
+                profile?.invoke("PAD_END")
+                profile?.invoke("CHW_START")
+                val result = chw(Rgb(640, 640, padded), false) { (it - 127.5f) / 128f }
+                profile?.invoke("CHW_END")
+                result
             }
             "edgeface_xxs" -> {
                 require(image.width == 112 && image.height == 112) { "Aligned 112x112 RGB required" }

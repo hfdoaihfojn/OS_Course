@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="detection_failed_stage">检测失败（%1$s），等待下一帧</string></resources>
