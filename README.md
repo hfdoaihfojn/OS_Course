@@ -59,16 +59,16 @@ $adb = 'D:\操作系统实验\开发环境\faceos-lab-m1-m2\work\android-sdk\pla
 
 ```powershell
 $adb = 'D:\操作系统实验\开发环境\faceos-lab-m1-m2\work\android-sdk\platform-tools\adb.exe'
-& $adb -H 127.0.0.1 -P 5039 devices -l
+& $adb devices -l
 # 将下列值替换为 devices 列表里已确认的目标手机序列号。
 # 多台设备时先核对目标，不默认选择第一台。
 $deviceSerial = '<已确认的目标手机序列号>'
 Set-Location -LiteralPath 'D:\操作系统实验\FaceOSLab'
-& $adb -H 127.0.0.1 -P 5039 -s $deviceSerial install -r '.\app\build\outputs\apk\debug\app-debug.apk'
-& $adb -H 127.0.0.1 -P 5039 -s $deviceSerial shell am start -n 'com.faceoslab/.MainActivity'
+& $adb -s $deviceSerial install -r '.\app\build\outputs\apk\debug\app-debug.apk'
+& $adb -s $deviceSerial shell am start -n 'com.faceoslab/.MainActivity'
 ```
 
-本轮 ADB 客户端显式使用 `-H 127.0.0.1 -P 5039`，不连接沙箱内原 5038 服务。不要为排查连接终止其他应用或其他 ADB 服务。设备属性证据见 `docs/evidence/adb-device-properties.json`；测试操作与需留存的页面记录见验收文档。
+当前已验证D盘ADB默认服务端口5037；早期5039连接方式仅属于历史环境记录。不要为排查连接终止其他应用或其他 ADB 服务。设备属性证据见 `docs/evidence/adb-device-properties.json`；测试操作与需留存的页面记录见验收文档。
 
 JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.properties` 不强制 daemon 为 UTF-8，避免中文路径导致测试类加载失败。源码、XML 和 JSON 仍使用 UTF-8；不要重新添加 `-Dfile.encoding=UTF-8` 到 Gradle daemon 参数。
 
@@ -80,7 +80,7 @@ JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.
 
 业务危险权限仅 CAMERA；合并 Manifest 另有 AndroidX 的应用签名级内部广播保护权限 `com.faceoslab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`；无 INTERNET、广泛存储或后台摄像权限。默认不记录摄像帧、人名、特征向量或设备序列号。摘要含设备与构建信息，导出前由用户主动选择路径。备份规则排除应用数据；厂商设备迁移行为仍需后续真机核对。
 
-## 工程入口与下一阶段
+## 工程入口与阶段状态
 
 - `app/src/main/java/com/faceoslab/MainActivity.kt`：五页、权限、生命周期刷新和导出。
 - `app/src/main/java/com/faceoslab/DeviceExportViewModel.kt`：导出任务及旋转期间的反馈保留。
@@ -89,9 +89,9 @@ JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.
 - `app/src/main/java/com/faceoslab/domain/LabState.kt`：有限领域状态及权限状态解析。
 - `app/src/test/`：权限解析及摘要约束的单元测试；不替代 Android 真机测试。
 
-以 2026-11-10 15:30 修订的技术方案为准：**M2 是三模型参考实现、转换契约与 Android 真机固定输入验证**，先取得合法权重来源、固定版本和黄金输出，再逐模型核验原框架、桌面 ORT、Android CPU FP32 的实际执行与资源释放。**CameraX 实时检测闭环属于 M3**。M1 核查完成后等待用户确认，不自动进入 M2。
+以当前修订技术方案及PROJECT_STATUS.md为准：M1有条件放行，M2有条件关闭，M3正在质量修复与验收，M4未授权。身份/PAD、系统双进程和完整实验仍按后续门禁推进。
 
-本阶段没有模型文件，也没有模型再分发授权结论。依赖与后续模型许可边界见 [第三方说明](THIRD_PARTY_NOTICES.md)。
+仓库不追踪模型权重；依法获取并验证的本机资产供构建使用，当前主App仅接入SCRFD，测试APK包含M2固定输入验证模型。不能由本机测试推断模型再分发许可。见[第三方说明](THIRD_PARTY_NOTICES.md)。
 
 ## M1 收尾与协作入口
 
@@ -101,10 +101,12 @@ JBR 17 在这台 Windows 上使用 GBK 读取 JVM 参数文件，因此 `gradle.
 
 ## M2 固定输入验证入口
 
-用户已于2026-11-10有条件放行M1并授权M2，M1延期项不关闭。M2使用官方锁定权重、PyTorch/官方ONNX参考、桌面ORT和Android CPU固定输入验证；步骤见 `tools/m2/README.md`，许可/契约见 `docs/models/contracts.md`，实时验收状态见 `docs/acceptance-m2.md`。模型只进入本机测试APK，主App没有提前接入M3/M4业务。
+用户已于2026-11-10有条件放行M1并授权M2，M1延期项不关闭。M2使用官方锁定权重、PyTorch/官方ONNX参考、桌面ORT和Android CPU固定输入验证；步骤见 `tools/m2/README.md`，许可/契约见 `docs/models/contracts.md`，实时验收状态见 `docs/acceptance-m2.md`。M2固定输入模型用于测试APK；当前M3主App已正式接入SCRFD，M4身份/PAD业务尚未实现。
 
 ## M3 前摄检测（当前开发中）
 
 M2已获用户有条件关闭，当前执行M3，阶段状态以PROJECT_STATUS.md为准。已有SCRFD转换产物时先执行`.local/m2/venv/Scripts/python.exe tools/m3/prepare_assets.py`，校验M2锁后复制到忽略目录`.local/m3/assets/m3`；再使用tools/m2/build.ps1执行现有完整构建。主APK新增本地SCRFD，身份/PAD仍不接入。
 
 实时页主动打开前摄检测；返回/关闭释放，后台停止分析。只在已授权场景使用，不保存或上传图像。事件日志tag为FaceOSFrame，仅含ID/时间/PID/TID/状态。M3验收边界与已知慢响应见docs/acceptance-m3.md。不要将仓库中的旧M1/M2阶段说明当作当前功能快照。
+
+M3补验入口：`tools/m3/run_quality.py --adb <D盘adb.exe> --serial <目标设备>`运行不打开真实相机的合成/故障测试，先验证APK资产并保存源码/安装摘要。需亮屏解锁和相机权限以覆盖已授权页面的故障路径。无权限测试单独在手动撤销权限后运行`M3PermissionTest`；本机需Instrumentation参数`-e foregroundSetup true`在测试进程内先打开主界面，默认不传可复现系统拒绝后台启动的45秒超时。不要关闭系统安全限制。测试后手动恢复权限。
