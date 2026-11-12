@@ -14,13 +14,20 @@ class M3ReliabilityTest {
  private val events=CopyOnWriteArrayList<Pair<Long,String>>()
  private fun await(predicate:()->Boolean){val end=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(!predicate() && System.nanoTime()<end)Thread.sleep(20);assertTrue("Timed out; events=$events",predicate())}
  private fun launch():LiveScreen {
+  val power=inst.targetContext.getSystemService(android.os.PowerManager::class.java)
+  val keyguard=inst.targetContext.getSystemService(android.app.KeyguardManager::class.java)
+  assertTrue("Device must be awake and unlocked",power.isInteractive && !keyguard.isKeyguardLocked)
+  // Foreground setup is explicit; it does not establish cold/background launch reliability.
+  android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("am start -W -n com.faceoslab/.MainActivity")).use{it.readBytes()}
   M3TestHooks.suppressCamera=true;M3TestHooks.event={id,name->events.add(id to name)}
-  return inst.startActivitySync(Intent(inst.targetContext,LiveScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as LiveScreen
+  val activity=inst.startActivitySync(Intent(inst.targetContext,LiveScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as LiveScreen
+  inst.runOnMainSync{activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
+  return activity
  }
  private fun finish(a:LiveScreen){inst.runOnMainSync{a.finish()};await{events.any{it.second=="MODEL_CLOSED"}};M3TestHooks.reset()}
  @Test fun modelLoadFailureVisibleAndNoBinding(){M3TestHooks.beforeModel={throw IllegalStateException("injected")};val a=launch();try{await{events.any{it.second.startsWith("MODEL_FAILED_")}};inst.waitForIdleSync();inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("模型加载失败"));assertEquals(0,a.diagnostics().second)}}finally{finish(a)}}
  @Test fun destroyDuringInitializationClosesLateModelWithoutBinding(){val entered=CountDownLatch(1);val release=CountDownLatch(1);M3TestHooks.beforeModel={entered.countDown();check(release.await(15,TimeUnit.SECONDS))};val a=launch();try{assertTrue(entered.await(10,TimeUnit.SECONDS));inst.runOnMainSync{a.finish()};release.countDown();await{events.any{it.second=="MODEL_CLOSED"}};assertFalse(events.any{it.second=="CAMERA_BOUND"})}finally{release.countDown();M3TestHooks.reset()}}
- @Test fun stopDuringInitializationDoesNotBindUntilRestart(){
+ @Test fun stopDuringInitializationDoesNotBind(){
   val entered=CountDownLatch(1);val release=CountDownLatch(1)
   M3TestHooks.beforeModel={entered.countDown();check(release.await(15,TimeUnit.SECONDS))}
   val a=launch()

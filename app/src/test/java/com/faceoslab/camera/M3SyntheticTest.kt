@@ -19,7 +19,7 @@ class M3SyntheticTest {
  }
  @Test fun truncatedPlaneFailsBeforeConversion(){val p=planes().toMutableList();p[0].data.limit(8);assertThrows(IllegalArgumentException::class.java){FrameTransformer.rgb(4,2,p,0,1,3)}}
  @Test fun invalidDimensionsStridesAndCrop(){
-  for(args in listOf(intArrayOf(0,2,0,0),intArrayOf(4,2,-1,0),intArrayOf(Int.MAX_VALUE,2,0,0)))assertThrows(IllegalArgumentException::class.java){FrameTransformer.rgb(args[0],args[1],planes(),0,args[2],args[3])}
+  for(args in listOf(intArrayOf(0,2,0,0),intArrayOf(4,2,-1,0),intArrayOf(Int.MAX_VALUE,2,0,0),intArrayOf(Int.MAX_VALUE,Int.MAX_VALUE,0,0)))assertThrows(IllegalArgumentException::class.java){FrameTransformer.rgb(args[0],args[1],planes(),0,args[2],args[3])}
   val p=planes().toMutableList();p[1]=p[1].copy(row=0);assertThrows(IllegalArgumentException::class.java){FrameTransformer.rgb(4,2,p,0)}
  }
  private val names=List(9){it.toString()}

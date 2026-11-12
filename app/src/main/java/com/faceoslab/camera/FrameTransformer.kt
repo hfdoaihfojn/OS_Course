@@ -5,7 +5,7 @@ object FrameTransformer {
  data class Plane(val data: ByteBuffer, val row: Int, val pixel: Int)
  fun rgb(w:Int,h:Int,planes:List<Plane>,rotation:Int,left:Int=0,top:Int=0):ModelPreprocessing.Rgb {
   require(rotation in listOf(0,90,180,270));require(planes.size==3)
-  require(w>0 && h>0 && left>=0 && top>=0 && w.toLong()*h*3<=Int.MAX_VALUE)
+  require(w>0 && h>0 && left>=0 && top>=0 && w.toLong()*h<=Int.MAX_VALUE/3)
   for((index,p) in planes.withIndex()) {
    require(p.row>0 && p.pixel>0)
    val right=(left.toLong()+w-1)/(if(index==0)1 else 2)
