@@ -11,12 +11,13 @@ class M4PipelineTest {
   val image=Rgb(160,128,ByteArray(160*128*3){(it%251).toByte()})
   val face=ScrfdDetector.Face(.9f,floatArrayOf(20f,25f,100f,110f),FaceAlignment.reference().map{it.toFloat()}.toFloatArray())
   val events=mutableListOf<String>()
-  BusinessPipeline(context).use{p->
+  val name="pipeline-${java.util.UUID.randomUUID()}.db"
+  try{IdentityRepository.isolated(context,name).use{repository->BusinessPipeline(context,repository).use{p->
    val first=p.process(image,listOf(face),1,1000){events.add(it)}
    assertEquals(listOf("PAD_START","PAD_END","EMBED_START","EMBED_END"),events);assertTrue(first.text.contains("未标定"));assertTrue(p.isCurrent(first))
    assertTrue(p.process(image,listOf(face,face),1,1100){}.text.contains("多人"))
    assertEquals("无人脸",p.process(image,emptyList(),1,1200){}.text)
    assertTrue(p.process(image,listOf(face),2,1300){}.text.contains("未标定"))
-  }
+  }}}finally{context.deleteDatabase(name);java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry("faceos-test-$name")}}
  }
 }

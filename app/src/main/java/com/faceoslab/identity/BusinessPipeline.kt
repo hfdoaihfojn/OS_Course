@@ -6,15 +6,13 @@ import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import org.json.JSONObject
 
 /** One inference worker owns models and temporal state. No frame or embedding is persisted here. */
-class BusinessPipeline(context:Context):java.io.Closeable {
+class BusinessPipeline(context:Context, private val repository:IdentityRepository=IdentityRepository.get(context)):java.io.Closeable {
  private val contract=listOf("edgeface_xxs","minifas_v2").joinToString("|"){id->JSONObject(context.assets.open("m4/$id.json").bufferedReader().use{it.readText()}).getString("onnx_sha256")}+"|alignment-similarity-rgb112-v1"
- private val repository=IdentityRepository.get(context)
  val enrollment=EnrollmentBuffer()
  private val embedder=Embedder(context)
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
- private val identityPolicy:IdentityMatching.Policy?=null
- private val stability=PadStability(null)
+ private val decisionPolicy=DecisionPolicy()
  private var session=-1L
  private var lastBox:FloatArray?=null
  private var target=0L
@@ -26,7 +24,7 @@ class BusinessPipeline(context:Context):java.io.Closeable {
   lastTime=timeMs
   if(faces.size!=1){reset();return Result(if(faces.isEmpty())"无人脸" else "多人：等待唯一目标，身份与活体结果已失效",-1)}
   val face=faces.single();val box=face.box
-  if(lastBox?.let{overlap(it,box)<.5f}!=false){target++;stability.clear();enrollment.invalidate()}
+  if(lastBox?.let{overlap(it,box)<.5f}!=false){target++;decisionPolicy.clear();enrollment.invalidate()}
   lastBox=box.copyOf()
   val left=box[0].toInt().coerceIn(0,image.width-1);val top=box[1].toInt().coerceIn(0,image.height-1)
   val right=box[2].toInt().coerceIn(0,image.width-1);val bottom=box[3].toInt().coerceIn(0,image.height-1)
@@ -38,9 +36,8 @@ class BusinessPipeline(context:Context):java.io.Closeable {
   try{
    val snapshot=repository.snapshot(contract)
    try{
-    val padState=stability.update(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score)
-    val match=IdentityMatching.match(feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)},identityPolicy)
-    check(match.id==null && padState==PadStability.State.INSUFFICIENT)
+    val decision=decisionPolicy.evaluate(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score,feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)})
+    check(decision.status==DecisionPolicy.Status.UNCALIBRATED && decision.identityId==null)
     enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
     return Result("三模型已执行；身份/PAD阈值未标定，暂不作判定",snapshot.version,enrollment.count(),captureToken)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
@@ -48,7 +45,7 @@ class BusinessPipeline(context:Context):java.io.Closeable {
  }
  fun isCurrent(result:Result)=result.templateVersion<0 || repository.isCurrent(result.templateVersion)
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
- fun reset(){enrollment.invalidate();lastBox=null;lastTime=-1;stability.clear()}
+ fun reset(){enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
  data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
  fun review(token:Long):Review {
   val candidate=checkNotNull(enrollment.ready(token)){"采样已失效，请重试"}
