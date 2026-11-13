@@ -59,8 +59,10 @@ class IdentityRepository private constructor(context:Context,private val databas
   }
   return Snapshot(version,entries)
  }
+ data class Summary(val id:String,val nickname:String)
+ @Synchronized fun summaries()=dao.all().map{Summary(it.id,it.nickname)}
  @Synchronized fun version()=dao.version()?:0L
- @Synchronized fun save(nickname:String,templates:List<FloatArray>,contract:String,expectedVersion:Long):String {
+ @Synchronized fun save(nickname:String,templates:List<FloatArray>,contract:String,expectedVersion:Long,replaceId:String?=null):String {
   require(nickname.isNotBlank() && nickname.length<=40 && contract.isNotBlank() && templates.size in 1..5)
   check(version()==expectedVersion){"Template library changed; retry confirmation"}
   val normalized=templates.map{IdentityMatching.normalize(it)}
@@ -68,10 +70,10 @@ class IdentityRepository private constructor(context:Context,private val databas
   try{
    // Existing ciphertext with missing key must not silently create an unrelated replacement key.
    val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key(dao.all().isEmpty()))
-   val row=IdentityRow(UUID.randomUUID().toString(),nickname.trim(),cipher.iv,byteArrayOf(),contract,System.currentTimeMillis())
+   val row=IdentityRow((replaceId?:UUID.randomUUID().toString()),nickname.trim(),cipher.iv,byteArrayOf(),contract,System.currentTimeMillis())
    cipher.updateAAD(aad(row));val encrypted=row.copy(encrypted=cipher.doFinal(plain))
    observedVersion=-1L
-   db.runInTransaction{check((dao.version()?:0)==expectedVersion);dao.insert(encrypted);dao.revision(Revision(version=expectedVersion+1))}
+   db.runInTransaction{check((dao.version()?:0)==expectedVersion);if(replaceId!=null)check(dao.delete(replaceId)==1){"Identity removed"};dao.insert(encrypted);dao.revision(Revision(version=expectedVersion+1))}
    observedVersion=expectedVersion+1
    return row.id
   }finally{plain.fill(0);normalized.forEach{it.fill(0f)}}

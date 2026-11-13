@@ -155,7 +155,9 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 三模型验证（阈值未标定）") } }
                     item { InfoCard("检测入口已接入", "打开前摄检测后加载本地 SCRFD；关闭页面释放。身份识别与 PAD 尚未接入，检测不代表身份或活体判断。") }
                 }
-                1 -> item { InfoCard("身份管理未接入", "尚未创建模板库，也未注册或保存人脸。后续在取得参与者同意后实现注册、匹配和删除。") }
+                1 -> item { InfoCard("本地身份模板", "模板加密保存，可注册采样与删除。身份/PAD阈值尚未标定，不用于认证。")
+                    Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)) }) { Text("管理本地模板") }
+                }
                 2 -> {
                     item { InfoCard("当前进程", "主进程 PID：${Process.myPid()}\n主线程 TID：$mainTid\nAI 服务：未接入\nCPU / PSS / 队列 / 推理耗时：未采集") }
                     item {

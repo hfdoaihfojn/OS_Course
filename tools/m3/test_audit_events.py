@@ -35,4 +35,8 @@ class AuditTest(unittest.TestCase):
    current=0 if name in ('START','STOP','DESTROY','INVALIDATED') else frame
    lines.append(f'session=s frameId={current} requestId={current} event={name} ns={i} generation={gen}')
   self.assertTrue(audit('\n'.join(lines),True)['pass'])
+ def test_m4_stages_pair_and_order(self):
+  names=['START','CALLBACK','CONVERTED','SUBMITTED','RUN_START','POSTPROCESS_END','M4_PAD_START','M4_PAD_END','M4_EMBED_START','M4_EMBED_END','RUN_END','APPLIED','STOP','DESTROY']
+  self.assertTrue(audit(self.text(names),True)['pass'])
+  self.assertFalse(audit(self.text([n for n in names if n!='M4_EMBED_END']),True)['pass'])
 if __name__=='__main__':unittest.main()

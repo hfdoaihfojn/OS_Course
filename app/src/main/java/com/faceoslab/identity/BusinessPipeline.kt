@@ -9,6 +9,7 @@ import org.json.JSONObject
 class BusinessPipeline(context:Context):java.io.Closeable {
  private val contract=listOf("edgeface_xxs","minifas_v2").joinToString("|"){id->JSONObject(context.assets.open("m4/$id.json").bufferedReader().use{it.readText()}).getString("onnx_sha256")}+"|alignment-similarity-rgb112-v1"
  private val repository=IdentityRepository.get(context)
+ val enrollment=EnrollmentBuffer()
  private val embedder=Embedder(context)
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
@@ -18,13 +19,14 @@ class BusinessPipeline(context:Context):java.io.Closeable {
  private var lastBox:FloatArray?=null
  private var target=0L
  private var lastTime=-1L
- data class Result(val text:String,val templateVersion:Long)
+ data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0)
  fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result {
+  val captureToken=enrollment.token()
   if(session!=epoch || lastTime<0 || timeMs-lastTime>1500){reset();session=epoch}
   lastTime=timeMs
   if(faces.size!=1){reset();return Result(if(faces.isEmpty())"无人脸" else "多人：等待唯一目标，身份与活体结果已失效",-1)}
   val face=faces.single();val box=face.box
-  if(lastBox?.let{overlap(it,box)<.5f}!=false){target++;stability.clear()}
+  if(lastBox?.let{overlap(it,box)<.5f}!=false){target++;stability.clear();enrollment.invalidate()}
   lastBox=box.copyOf()
   val left=box[0].toInt().coerceIn(0,image.width-1);val top=box[1].toInt().coerceIn(0,image.height-1)
   val right=box[2].toInt().coerceIn(0,image.width-1);val bottom=box[3].toInt().coerceIn(0,image.height-1)
@@ -39,12 +41,26 @@ class BusinessPipeline(context:Context):java.io.Closeable {
     val padState=stability.update(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score)
     val match=IdentityMatching.match(feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)},identityPolicy)
     check(match.id==null && padState==PadStability.State.INSUFFICIENT)
-    return Result("三模型已执行；身份/PAD阈值未标定，暂不作判定",snapshot.version)
+    enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
+    return Result("三模型已执行；身份/PAD阈值未标定，暂不作判定",snapshot.version,enrollment.count(),captureToken)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
  fun isCurrent(result:Result)=result.templateVersion<0 || repository.isCurrent(result.templateVersion)
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
- fun reset(){lastBox=null;lastTime=-1;stability.clear()}
- override fun close(){try{embedder.close()}finally{pad.close()}}
+ fun reset(){enrollment.invalidate();lastBox=null;lastTime=-1;stability.clear()}
+ data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
+ fun review(token:Long):Review {
+  val candidate=checkNotNull(enrollment.ready(token)){"采样已失效，请重试"}
+  try{val snapshot=repository.snapshot(contract);try{
+   check(snapshot.version==candidate.first.version){"模板库已变化，请重新采样"}
+   val ranked=snapshot.entries.map{entry->entry to candidate.second.maxOf{q->entry.templates.maxOf{IdentityMatching.cosine(q,it)}}}.maxByOrNull{it.second}
+   return Review(token,snapshot.version,ranked?.first?.id,ranked?.first?.nickname,ranked?.second)
+  }finally{snapshot.entries.forEach{e->e.templates.forEach{it.fill(0f)}}}}finally{candidate.second.forEach{it.fill(0f)}}
+ }
+ fun save(review:Review,nickname:String,replace:Boolean){
+  val candidate=checkNotNull(enrollment.ready(review.token)){"采样已取消"}
+  try{check(candidate.first.version==review.version);repository.save(nickname,candidate.second,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)}finally{candidate.second.forEach{it.fill(0f)};enrollment.clear()}
+ }
+ override fun close(){enrollment.clear();try{embedder.close()}finally{pad.close()}}
 }
