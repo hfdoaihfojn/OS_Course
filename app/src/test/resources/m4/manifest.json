@@ -1,0 +1,18 @@
+{
+  "scope": "synthetic RGB and analytic transformed landmarks only",
+  "matrix_atol": 0.0001,
+  "pixel_max_error_limit": 8,
+  "pixel_limit_reason": "Exact bilinear versus OpenCV 1/32 quantized interpolation: up to 255*(1/64+1/64), rounded, <=8 gray levels. Separate from model numeric tolerances.",
+  "reference_sources": {
+    ".local\\m2\\upstream\\edgeface\\face_alignment\\mtcnn_pytorch\\src\\align_trans.py": "30f31e4301a2409698fbbe836bd38699f86e9756b9d3bab8da9def898671505d",
+    ".local\\m2\\upstream\\edgeface\\face_alignment\\mtcnn_pytorch\\src\\matlab_cp2tform.py": "688d50078fe3a0bc4a4ffd8130231274545baaf32a30b0d2e05a49f84c25e217"
+  },
+  "files": {
+    "reference.txt": "58d3fe1473eb580d6d50a4290f6507992d166a0b24477796b5910ca1acc94de6",
+    "source.rgb": "0368f986b706355f27026d670ea36aa32394bc1ebc2508cc32488b0c4fa25f3d",
+    "warp-0.rgb": "73370300a4cbebaed2f692c11f4b8d3a8b49aa68599a97db637b16241a47d3df",
+    "warp-1.rgb": "14fe049975f32b6181176f8e65a453d7706089f827751278658e0ece47971565",
+    "warp-2.rgb": "1328d106b64fde41fed14794319986bdefe30086171b4184d8fda541b1b78633",
+    "warp-3.rgb": "2c926e0e8d5608d44c0ab4f44ef6dc277b032ba8887181b06a0eca0b696a0ba0"
+  }
+}
