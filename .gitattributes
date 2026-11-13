@@ -8,3 +8,6 @@
 /docs/models/licenses/** -text
 /docs/evidence/m3/** -text
 /docs/evidence/storage-migration-20261111/** -text
+
+/docs/evidence/m4/** -text
+/app/src/test/resources/m4/** -text
