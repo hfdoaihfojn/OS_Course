@@ -81,14 +81,14 @@ class LiveScreen:ComponentActivity(){
   }catch(e:Exception){if(bindEpoch==epoch){unbindOwned();clearResults();status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED_${e.javaClass.simpleName}")}}
  }
  internal fun consume(image:ImageProxy){val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
-  if(!active||!alive.get()||!busy.compareAndSet(false,true)){image.close();event(id,"DROPPED_BUSY_OR_INACTIVE");return}
-  var released=false
+  val release=FrameRelease{image.close()}
+  if(!active||!alive.get()||!busy.compareAndSet(false,true)){val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
   try{val start=SystemClock.elapsedRealtimeNanos();val rotation=image.imageInfo.rotationDegrees
    // Shared viewport crop, rotated upright; source transform uses identical cropped coordinates.
    val source=ImageProxyTransformFactory().apply{isUsingRotationDegrees=true;isUsingCropRect=true}.getOutputTransform(image)
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
-   event(id,"CONVERTED");image.close();released=true;event(id,"SUBMITTED")
+   event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
    inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val decision=business?.process(rgb,faces,epoch,SystemClock.elapsedRealtime()){stage->event(id,"M4_$stage")};event(id,"RUN_END")
     postOutcome(id,epoch) {
      val target=preview.outputTransform
@@ -102,7 +102,7 @@ class LiveScreen:ComponentActivity(){
      }
     }
    }catch(e:Exception){postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
-  }catch(e:Exception){if(!released)image.close();postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
+  }catch(e:Exception){release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
  }
  private fun reviewEnrollment(token:Long,epoch:Long){
   reviewing=true
