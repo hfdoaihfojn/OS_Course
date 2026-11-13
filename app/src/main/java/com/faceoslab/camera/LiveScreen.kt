@@ -34,6 +34,8 @@ class LiveScreen:ComponentActivity(){
  internal fun faceCountForTest()=overlay.faces.size
  internal fun rejectInferenceForTest(){inference.shutdown()}
  private val main=android.os.Handler(android.os.Looper.getMainLooper())
+ private var business:com.faceoslab.identity.BusinessPipeline?=null
+ private var businessText:String?=null
  private var detector:ScrfdDetector?=null;private var provider:ProcessCameraProvider?=null
  private lateinit var preview:PreviewView;private lateinit var overlay:Overlay;private lateinit var status:TextView
  private val session=java.util.UUID.randomUUID().toString()
@@ -47,12 +49,12 @@ class LiveScreen:ComponentActivity(){
   orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
   try { modelStarts++;event(0,"MODEL_START");inference.execute {
-   try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);ready=true;event(0,"MODEL_READY")
+   try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);if(intent.getBooleanExtra("m4",false))business=com.faceoslab.identity.BusinessPipeline(this);ready=true;event(0,"MODEL_READY")
     main.post { if(alive.get() && active) preview.post { bind() } }
    } catch(e:Exception) { modelFailure="模型加载失败，请关闭后重试";event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults()} } }
   }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure="模型任务不可用，请关闭后重试";event(0,"MODEL_REJECTED");clearResults() }
  }
- private fun clearResults(){overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
+ private fun clearResults(){businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
   event(0,"BIND_ELIGIBLE");if(M3TestHooks.suppressCamera)return
@@ -84,20 +86,21 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");image.close();released=true;event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};event(id,"RUN_END")
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val decision=business?.process(rgb,faces,epoch,SystemClock.elapsedRealtime()){stage->event(0,"M4_$stage")};event(id,"RUN_END")
     postOutcome(id,epoch) {
      val target=preview.outputTransform
      if(target==null){clearResults();status.text="等待预览坐标变换";event(id,"DROPPED_NO_TRANSFORM")}
      else {
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
+      businessText=if(decision!=null && business?.isCurrent(decision)==true)decision.text else null
       showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000)
      }
     }
    }catch(e:Exception){postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
   }catch(e:Exception){if(!released)image.close();postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
  }
- private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long){overlay.faces=faces;overlay.invalidate();status.text="检测 ${faces.size} 人；回调至应用 $elapsedMs ms；帧 $id";event(id,"APPLIED")}
+ private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long){overlay.faces=faces;overlay.invalidate();status.text="检测 ${faces.size} 人；回调至应用 $elapsedMs ms；帧 $id"+(businessText?.let{"\n$it"}?:"");event(id,"APPLIED")}
  internal fun epochForTest()=generation.get()
  internal fun applyForTest(id:Long,epoch:Long){postOutcome(id,epoch){showResult(id,listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f)),1)}}
  internal fun bindingPendingForTest()=bindEpoch!=null
@@ -128,7 +131,7 @@ class LiveScreen:ComponentActivity(){
    event(0,"CLOSE_QUEUE_REJECTED")
    Thread({inference.awaitTermination(Long.MAX_VALUE,java.util.concurrent.TimeUnit.NANOSECONDS);closeModel()},"faceos-close").start()
   } finally {inference.shutdown()};event(0,"DESTROY");super.onDestroy()}
- private fun closeModel(){try{detector?.close()}catch(e:Exception){event(0,"CLOSE_FAILED_${e.javaClass.simpleName}")}finally{detector=null;ready=false;event(0,"MODEL_CLOSED")}}
+ private fun closeModel(){try{try{business?.close()}finally{business=null;detector?.close()}}catch(e:Exception){event(0,"CLOSE_FAILED_${e.javaClass.simpleName}")}finally{detector=null;ready=false;event(0,"MODEL_CLOSED")}}
  inner class Overlay:View(this@LiveScreen){var faces:List<Triple<RectF,FloatArray,Float>> = emptyList();private val pen=Paint().apply{color=Color.GREEN;strokeWidth=3f;textSize=32f}
   override fun onDraw(canvas:Canvas){super.onDraw(canvas);for((box,points,score) in faces){pen.style=Paint.Style.STROKE;canvas.drawRect(box,pen);pen.style=Paint.Style.FILL;for(i in 0..4)canvas.drawCircle(points[2*i],points[2*i+1],4f,pen);canvas.drawText("%.2f".format(score),box.left,box.top.coerceAtLeast(32f),pen)}}
  }

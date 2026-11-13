@@ -152,6 +152,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                             catch (_: android.content.ActivityNotFoundException) { message = "系统未提供应用设置入口，请手动检查" }
                         }) { Text("打开应用权限设置") }
                     }
+                    item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 三模型验证（阈值未标定）") } }
                     item { InfoCard("检测入口已接入", "打开前摄检测后加载本地 SCRFD；关闭页面释放。身份识别与 PAD 尚未接入，检测不代表身份或活体判断。") }
                 }
                 1 -> item { InfoCard("身份管理未接入", "尚未创建模板库，也未注册或保存人脸。后续在取得参与者同意后实现注册、匹配和删除。") }
