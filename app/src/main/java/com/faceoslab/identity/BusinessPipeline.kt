@@ -18,7 +18,10 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  private var target=0L
  private var lastTime=-1L
  data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0)
- fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result {
+ fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result = try {
+  processFrame(image,faces,epoch,timeMs,event)
+ }catch(e:Exception){reset();throw e}
+ private fun processFrame(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result {
   val captureToken=enrollment.token()
   if(session!=epoch || lastTime<0 || timeMs-lastTime>1500){reset();session=epoch}
   lastTime=timeMs
