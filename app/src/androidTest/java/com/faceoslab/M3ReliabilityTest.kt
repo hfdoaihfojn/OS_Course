@@ -77,4 +77,25 @@ class M3ReliabilityTest {
   }finally{finish(a)}
  }
  private fun checkFrameFailure(prefix:String,reject:Boolean=false){val a=launch();try{await{events.any{it.second=="MODEL_READY"}};if(reject)a.rejectInferenceForTest();inst.runOnMainSync{a.seedOverlayForTest();assertEquals(1,a.faceCountForTest())};val closes=AtomicInteger();a.consume(syntheticImage(closed=closes));await{events.any{it.first==1L && it.second.startsWith(prefix)}};await{!a.busyForTest()};assertEquals(1,closes.get());assertEquals(1,events.count{it.first==1L && it.second.startsWith("FAILED_")});assertFalse(events.any{it.first==1L && it.second=="APPLIED"});inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("检测失败"));assertEquals(0,a.faceCountForTest())}}finally{finish(a)}}
+ @Test fun closeFailureStillTerminatesInactiveAndAcceptedFrames(){
+  for(inactive in listOf(true,false)){
+   val a=launch()
+   try{await{events.any{it.second=="MODEL_READY"}}
+    if(inactive)scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+    val closes=AtomicInteger();val base=syntheticImage(closed=closes)
+    val broken=object:androidx.camera.core.ImageProxy by base {
+     override fun close(){base.close();throw IllegalStateException("injected ImageProxy close")}
+    }
+    a.consume(broken)
+    val expected=if(inactive)"FAILED_CLOSE_IllegalStateException" else "FAILED_CONVERT_OR_SUBMIT_IllegalStateException"
+    await{events.any{it.first==1L && it.second==expected}};await{!a.busyForTest()}
+    assertEquals(1,closes.get());assertEquals(1,events.count{it.first==1L && it.second.startsWith("FAILED_")})
+    assertFalse(events.any{it.first==1L && it.second in listOf("SUBMITTED","APPLIED")})
+    if(inactive)scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val recoveryCloses=AtomicInteger();a.consume(syntheticImage(closed=recoveryCloses))
+    await{events.any{it.first==2L && (it.second=="APPLIED" || it.second=="DROPPED_NO_TRANSFORM")}}
+    await{!a.busyForTest()};assertEquals(1,recoveryCloses.get())
+   }finally{finish(a)}
+  }
+ }
 }
