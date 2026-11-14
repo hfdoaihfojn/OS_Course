@@ -17,7 +17,7 @@ def validate(rows):
    assert math.isfinite(r['score']) and (-1 if r['kind']=='identity' else 0)<=r['score']<=1
   if r['kind']=='identity':
    assert r['enrollment_session']!=r['session']
-   assert math.isfinite(r.get('gap',0)) and 0<=r.get('gap',0)<=2
+   assert (r.get('candidates')==1 and r.get('gap') is None) or (r.get('gap') is not None and math.isfinite(r['gap']) and 0<=r['gap']<=2)
    assert isinstance(r['top_correct'],bool)
    assert r['label']!='unknown' or not r['top_correct']
 
@@ -46,7 +46,7 @@ def evaluate(rows,identity_threshold,margin,live,attack,temporal=None):
   s=r.get('score');outcome='no_decision'
   if s is not None:
    if r['kind']=='identity':
-    accept=s>=identity_threshold and r['gap']>=margin
+    accept=s>=identity_threshold and (r.get('candidates')==1 and r.get('gap') is None or r.get('gap') is not None and r['gap']>=margin)
     outcome=('correct' if r['top_correct'] else 'wrong') if accept else 'rejected'
    else:
     if temporal:

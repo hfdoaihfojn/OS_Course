@@ -18,11 +18,11 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  private var lastBox:FloatArray?=null
  private var target=0L
  private var lastTime=-1L
- data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE)
- fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result = try {
-  processFrame(image,faces,epoch,timeMs,event)
+ data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE,val scores:ScoreCapture.Sample?=null)
+ fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,collectScores:Boolean=false,event:(String)->Unit):Result = try {
+  processFrame(image,faces,epoch,timeMs,event,collectScores)
  }catch(e:Exception){reset();throw e}
- private fun processFrame(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result {
+ private fun processFrame(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit,collectScores:Boolean):Result {
   val startedMs=android.os.SystemClock.elapsedRealtime()
   val captureToken=enrollment.token()
   if(session!=epoch || lastTime<0 || timeMs-lastTime>1500){reset();session=epoch}
@@ -54,7 +54,11 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
     }
     enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
     val deadline=if(configuration.policy==null)startedMs+configuration.evidenceAgeMs else minOf(startedMs+configuration.evidenceAgeMs,android.os.SystemClock.elapsedRealtime()+(configuration.expiresAtMs-System.currentTimeMillis()).coerceAtLeast(0))
-    return Result(text,snapshot.version,enrollment.count(),captureToken,deadline)
+    val measurement=if(collectScores){
+     val ranked=snapshot.entries.map{entry->entry.templates.maxOf{IdentityMatching.cosine(feature,it)}}.sortedDescending()
+     ScoreCapture.Sample(0,timeMs,epoch,target,snapshot.version,"MODEL_RESULT",score.toDouble(),ranked.firstOrNull(),if(ranked.size>1)ranked[0]-ranked[1] else null,ranked.size)
+    }else null
+    return Result(text,snapshot.version,enrollment.count(),captureToken,deadline,measurement)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }

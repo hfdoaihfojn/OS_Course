@@ -7,6 +7,11 @@ class CalibrationTest(unittest.TestCase):
    rows.append(dict(id=str(i),split='calibration',consent_reference='synthetic',participant='fixture',session='s'+str(i),attempt='a'+str(i),source_group='g'+str(i),kind=kind,label=label,score=score,gap=.3,enrollment_session='register',top_correct=label=='known'))
   return rows
  def config(self):return dict(identity_threshold=.8,margin=.1,live=.8,attack=.2)
+ def test_single_candidate_matches_runtime_without_invented_gap(self):
+  d=self.data();d[0]['gap']=None;d[0]['candidates']=1;validate(d)
+  self.assertEqual(1,evaluate(d,**self.config())['identity/known/correct'])
+  d[0]['candidates']=2
+  with self.assertRaises(AssertionError):validate(d)
  def test_selection(self):self.assertEqual(self.config(),select(self.data(),[self.config()],1)['candidate'])
  def test_insufficient(self):
   with self.assertRaises(AssertionError):select(self.data(),[self.config()],2)

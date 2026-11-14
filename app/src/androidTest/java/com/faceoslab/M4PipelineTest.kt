@@ -14,6 +14,9 @@ class M4PipelineTest {
   val name="pipeline-${java.util.UUID.randomUUID()}.db"
   try{IdentityRepository.isolated(context,name).use{repository->BusinessPipeline(context,repository).use{p->
    val first=p.process(image,listOf(face),1,1000){events.add(it)}
+   assertNull(first.scores)
+   val captured=p.process(image,listOf(face),1,1050,collectScores=true){}
+   assertNotNull(captured.scores);assertTrue(captured.scores!!.pad!! in 0.0..1.0);assertNull(captured.scores!!.cosine)
    assertEquals(listOf("PAD_START","PAD_END","EMBED_START","EMBED_END"),events);assertTrue(first.text.contains("未标定"));assertTrue(p.isCurrent(first))
    assertTrue(p.process(image,listOf(face,face),1,1100){}.text.contains("多人"))
    assertEquals("无人脸",p.process(image,emptyList(),1,1200){}.text)

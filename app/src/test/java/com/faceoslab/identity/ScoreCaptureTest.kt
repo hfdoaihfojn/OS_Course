@@ -1,0 +1,9 @@
+package com.faceoslab.identity
+import org.junit.Test
+import org.junit.Assert.*
+class ScoreCaptureTest {
+ private fun sample()=ScoreCapture.Sample(1,10,0,1,0,"MODEL_RESULT",.8,.6,null,1)
+ @Test fun defaultOffAndOldTokensCannotWrite(){val c=ScoreCapture();assertNull(c.token());val old=c.start();assertTrue(c.add(old,sample()));assertEquals(1,c.stop().size);val fresh=c.start();assertFalse(c.add(old,sample()));assertTrue(c.add(fresh,sample()));assertEquals(1,c.stop().size)}
+ @Test fun boundAndNoResultPreserved(){val c=ScoreCapture(1);val t=c.start();assertTrue(c.add(t,sample().copy(outcome="NO_FACE",pad=null,cosine=null)));assertFalse(c.add(t,sample()));assertTrue(c.isFull());assertEquals("NO_FACE",c.stop().single().outcome)}
+ @Test fun invalidScoreRejected(){val c=ScoreCapture();val t=c.start();try{c.add(t,sample().copy(pad=Double.NaN));fail()}catch(_:IllegalArgumentException){};assertTrue(c.stop().isEmpty())}
+}

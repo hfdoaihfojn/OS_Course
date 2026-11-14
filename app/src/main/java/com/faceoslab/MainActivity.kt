@@ -153,7 +153,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                         }) { Text("打开应用权限设置") }
                     }
                     item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 身份与活体（需有效标定）") } }
-                    item { InfoCard("检测入口已接入", "打开前摄检测后加载本地 SCRFD；关闭页面释放。身份识别与 PAD 尚未接入，检测不代表身份或活体判断。") }
+                    item { InfoCard("检测入口已接入", "打开前摄检测后加载本地 SCRFD；关闭页面释放。M4已接入身份与PAD模型；无有效标定配置时不作通过判定。") }
                 }
                 1 -> item { InfoCard("本地身份模板", "模板加密保存，可注册采样与删除。身份/PAD阈值尚未标定，不用于认证。")
                     Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)) }) { Text("管理本地模板") }

@@ -36,6 +36,18 @@ class LiveScreen:ComponentActivity(){
  private val main=android.os.Handler(android.os.Looper.getMainLooper())
  private var business:com.faceoslab.identity.BusinessPipeline?=null
  private var businessText:String?=null
+ private val scoreCapture=com.faceoslab.identity.ScoreCapture()
+ private var captureAttempt:String?=null
+ @Volatile private var captureStart=0L
+ private val scoreWriter=Executors.newSingleThreadExecutor()
+ private lateinit var captureStatus:TextView
+ private fun stopScoreCapture(reason:String){
+  val attempt=captureAttempt?:return;captureAttempt=null
+  val rows=scoreCapture.stop()
+  captureStatus.text="采集已停止，正在保存分数…"
+  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
+ }
+
  private var reviewing=false
  private var reviewDialog:android.app.AlertDialog?=null
  private var detector:ScrfdDetector?=null;private var provider:ProcessCameraProvider?=null
@@ -46,6 +58,20 @@ class LiveScreen:ComponentActivity(){
   val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};status=TextView(this).apply{text="仅本地实时检测，不保存图像。准备模型…"};layout.addView(status)
   layout.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
   if(intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="开始/重新采样3帧";setOnClickListener{business?.enrollment?.arm();reviewing=false;status.text="请保持本人单独入镜，采样不代表活体通过"}})
+  if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
+   captureStatus=TextView(this).apply{text="分数采集未开启"};layout.addView(captureStatus)
+   layout.addView(Button(this).apply{text="本人分数采集 / 停止";setOnClickListener{
+    if(captureAttempt!=null)stopScoreCapture("USER_STOP") else android.app.AlertDialog.Builder(this@LiveScreen).setTitle("仅本人真人测试")
+     .setMessage("确认只有本人入镜。仅保存分数、相对时间与匿名实验记录至本机私有目录，之后USB导出D盘；不保存图像或额外特征。最多300条，退出页面即停止。不要用于其他人或攻击素材。")
+     .setNegativeButton("取消",null).setPositiveButton("开始本人采集"){_,_->if(active && ready){captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();captureStatus.text="正在采集本人分数（最多300条）"}else captureStatus.text="模型尚未就绪，请稍后再试"}.show()
+   }})
+  }
+  if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="删除手机上的实验分数";setOnClickListener{
+   android.app.AlertDialog.Builder(this@LiveScreen).setTitle("删除实验分数？").setMessage("停止采集并删除手机私有目录中的分数文件。不删除身份模板；已导出D盘的副本需另行删除。")
+    .setNegativeButton("取消",null).setPositiveButton("删除"){_,_->stopScoreCapture("DELETE");scoreWriter.execute{
+     try{val root=java.io.File(filesDir,"m4-private-scores");root.listFiles()?.forEach{file->check(file.isFile && file.delete())};main.post{if(alive.get())captureStatus.text="手机实验分数已删除"}}catch(_:Exception){main.post{if(alive.get())captureStatus.text="删除未完整完成，请重试"}}
+    }}.show()
+  }})
   val frame=FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay);layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
   androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(layout){v,insets->val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());val margin=(16*resources.displayMetrics.density).toInt();v.setPadding(bars.left+margin,bars.top,bars.right+margin,bars.bottom);insets}
   androidx.core.view.ViewCompat.requestApplyInsets(layout)
@@ -80,7 +106,7 @@ class LiveScreen:ComponentActivity(){
   },ContextCompat.getMainExecutor(this))
   }catch(e:Exception){if(bindEpoch==epoch){unbindOwned();clearResults();status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED_${e.javaClass.simpleName}")}}
  }
- internal fun consume(image:ImageProxy){val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
+ internal fun consume(image:ImageProxy){val scoreToken=scoreCapture.token();val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
   val release=FrameRelease{image.close()}
   if(!active||!alive.get()||!busy.compareAndSet(false,true)){val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
   try{val start=SystemClock.elapsedRealtimeNanos();val rotation=image.imageInfo.rotationDegrees
@@ -89,7 +115,10 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val decision=business?.process(rgb,faces,epoch,SystemClock.elapsedRealtime()){stage->event(id,"M4_$stage")};event(id,"RUN_END")
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val decision=business?.process(rgb,faces,epoch,SystemClock.elapsedRealtime(),scoreToken!=null){stage->event(id,"M4_$stage")}
+    if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=SystemClock.elapsedRealtime()-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,SystemClock.elapsedRealtime()-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES")
+     scoreCapture.add(scoreToken,observed);if(scoreCapture.isFull())main.post{if(scoreCapture.token()==scoreToken)stopScoreCapture("LIMIT")}}
+    event(id,"RUN_END")
     postOutcome(id,epoch) {
      val target=preview.outputTransform
      if(target==null){clearResults();status.text="等待预览坐标变换";event(id,"DROPPED_NO_TRANSFORM")}
@@ -100,7 +129,7 @@ class LiveScreen:ComponentActivity(){
       showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000)
      }
     }
-   }catch(e:Exception){postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
+   }catch(e:Exception){if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR"));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
   }catch(e:Exception){release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
  }
  private var businessUiSequence=0L
@@ -154,8 +183,8 @@ class LiveScreen:ComponentActivity(){
  }
 
  override fun onStart(){super.onStart();active=true;clearResults();if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)status.text="未授权相机，请返回实时页申请";orientation?.enable();event(0,"START");if(ready)preview.post{bind()}}
- override fun onStop(){generation.incrementAndGet();orientation?.disable();active=false;unbindOwned();clearResults();event(0,"STOP");super.onStop()}
- override fun onDestroy(){alive.set(false);active=false;generation.incrementAndGet();unbindOwned();analysis.shutdown()
+ override fun onStop(){stopScoreCapture("PAGE_STOP");generation.incrementAndGet();orientation?.disable();active=false;unbindOwned();clearResults();event(0,"STOP");super.onStop()}
+ override fun onDestroy(){alive.set(false);active=false;generation.incrementAndGet();unbindOwned();analysis.shutdown();scoreWriter.shutdown()
   try {inference.execute{closeModel()}} catch(e:java.util.concurrent.RejectedExecutionException){
    event(0,"CLOSE_QUEUE_REJECTED")
    Thread({inference.awaitTermination(Long.MAX_VALUE,java.util.concurrent.TimeUnit.NANOSECONDS);closeModel()},"faceos-close").start()
