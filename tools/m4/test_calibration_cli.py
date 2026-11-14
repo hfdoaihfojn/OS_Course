@@ -2,6 +2,10 @@ import json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 class CalibrationCliTest(unittest.TestCase):
+ def test_optimized_python_keeps_validation(self):
+  command="import sys;sys.path.insert(0,'tools/m4');from calibration import validate;validate([{'id':'x','split':'INVALID'}])"
+  result=subprocess.run([sys.executable,'-O','-c',command],cwd=ROOT,capture_output=True)
+  self.assertNotEqual(0,result.returncode);self.assertIn(b'AssertionError',result.stderr)
  def test_freeze_heldout_and_fail_closed(self):
   fixtures=ROOT/'docs/evidence/m4/core-closeout-20261114'
   with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:

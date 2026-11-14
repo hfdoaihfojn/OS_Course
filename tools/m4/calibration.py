@@ -2,36 +2,40 @@
 import math,json,hashlib,argparse
 from pathlib import Path
 
+def _require(condition,message):
+ if not condition:raise AssertionError(message)
+
+
 def validate(rows):
  groups={};seen=set();attempts=set()
  for r in rows:
-  assert r['id'] not in seen;seen.add(r['id'])
-  assert r['split'] in ('development','calibration','test')
-  assert r['consent_reference'] and r['participant'] and r['session'] and r['attempt']
+  _require(r['id'] not in seen, 'invalid calibration input');seen.add(r['id'])
+  _require(r['split'] in ('development','calibration','test'), 'invalid calibration input')
+  _require(r['consent_reference'] and r['participant'] and r['session'] and r['attempt'], 'invalid calibration input')
   for kind in ('session','source_group','attempt'):
-   key=(kind,r[kind]);assert groups.setdefault(key,r['split'])==r['split'],'cross-split leakage'
-  assert r['kind'] in ('identity','pad')
-  key=(r['kind'],r['attempt']);assert key not in attempts,'one aggregate per attempt and task';attempts.add(key)
-  assert r['label'] in (('known','unknown') if r['kind']=='identity' else ('live','attack'))
+   key=(kind,r[kind]);_require(groups.setdefault(key,r['split'])==r['split'], 'cross-split leakage')
+  _require(r['kind'] in ('identity','pad'), 'invalid calibration input')
+  key=(r['kind'],r['attempt']);_require(key not in attempts, 'one aggregate per attempt and task');attempts.add(key)
+  _require(r['label'] in (('known','unknown') if r['kind']=='identity' else ('live','attack')), 'invalid calibration input')
   if r.get('score') is not None:
-   assert math.isfinite(r['score']) and (-1 if r['kind']=='identity' else 0)<=r['score']<=1
+   _require(math.isfinite(r['score']) and (-1 if r['kind']=='identity' else 0)<=r['score']<=1, 'invalid calibration input')
   if r['kind']=='identity':
-   assert r['enrollment_session']!=r['session']
-   assert (r.get('candidates')==1 and r.get('gap') is None) or (r.get('gap') is not None and math.isfinite(r['gap']) and 0<=r['gap']<=2)
-   assert isinstance(r['top_correct'],bool)
-   assert r['label']!='unknown' or not r['top_correct']
+   _require(r['enrollment_session']!=r['session'], 'invalid calibration input')
+   _require((r.get('candidates')==1 and r.get('gap') is None) or (r.get('gap') is not None and math.isfinite(r['gap']) and 0<=r['gap']<=2), 'invalid calibration input')
+   _require(isinstance(r['top_correct'],bool), 'invalid calibration input')
+   _require(r['label']!='unknown' or not r['top_correct'], 'invalid calibration input')
 
 def replay_pad(sequence,temporal,live,attack):
  history=[];last=None;key=None;events=[];seen=set()
  for frame in sequence:
   time=frame['time_ms'];current=(frame['session'],frame['target'],frame['frame_id'])
-  assert isinstance(time,int) and time>=0
-  if last is not None:assert time>last,'nonmonotonic PAD samples'
-  frame_key=(frame['session'],frame['frame_id']);assert frame_key not in seen,'duplicate supporting frame';seen.add(frame_key)
+  _require(isinstance(time,int) and time>=0, 'invalid calibration input')
+  if last is not None:_require(time>last, 'nonmonotonic PAD samples')
+  frame_key=(frame['session'],frame['frame_id']);_require(frame_key not in seen, 'duplicate supporting frame');seen.add(frame_key)
   newkey=(frame['session'],frame['target'],frame.get('template_version'),frame.get('config_version'))
   if key!=newkey or last is not None and time-last>temporal['max_gap_ms']:history=[]
   key=newkey;last=time;score=frame.get('score')
-  if score is not None:assert math.isfinite(score) and 0<=score<=1
+  if score is not None:_require(math.isfinite(score) and 0<=score<=1, 'invalid calibration input')
   state='live' if score is not None and score>=live else 'attack' if score is not None and score<=attack else 'no_decision'
   if state=='no_decision' or history and history[-1][1]!=state:history=[]
   if state!='no_decision':history.append((time,state))
@@ -40,7 +44,7 @@ def replay_pad(sequence,temporal,live,attack):
  return {'events':events,'final':events[-1] if events else 'no_decision','ever_live': 'live' in events}
 
 def evaluate(rows,identity_threshold,margin,live,attack,temporal=None):
- assert -1<=identity_threshold<=1 and 0<margin<=2 and 0<=attack<live<=1
+ _require(-1<=identity_threshold<=1 and 0<margin<=2 and 0<=attack<live<=1, 'invalid calibration input')
  counts={}
  for r in rows:
   s=r.get('score');outcome='no_decision'
@@ -56,14 +60,14 @@ def evaluate(rows,identity_threshold,margin,live,attack,temporal=None):
  return counts
 
 def select(rows,candidates,min_attempts,temporal=None):
- assert min_attempts>=1;validate(rows)
+ _require(min_attempts>=1, 'invalid calibration input');validate(rows)
  calibration=[r for r in rows if r['split']=='calibration']
  for kind,labels in [('identity',['known','unknown']),('pad',['live','attack'])]:
   for label in labels:
    selected=[r for r in calibration if r['kind']==kind and r['label']==label]
-   assert len({r['attempt'] for r in selected})>=min_attempts,'insufficient independent attempts'
-   assert any(r.get('score') is not None for r in selected),'no usable scores'
-   if kind=='pad' and temporal:assert all(len(r.get('sequence',[]))>=temporal['samples'] for r in selected),'PAD temporal samples missing'
+   _require(len({r['attempt'] for r in selected})>=min_attempts, 'insufficient independent attempts')
+   _require(any(r.get('score') is not None for r in selected), 'no usable scores')
+   if kind=='pad' and temporal:_require(all(len(r.get('sequence',[]))>=temporal['samples'] for r in selected), 'PAD temporal samples missing')
  ranked=[]
  for candidate in candidates:
   c=evaluate(calibration,**candidate,temporal=temporal)
@@ -72,7 +76,7 @@ def select(rows,candidates,min_attempts,temporal=None):
   failure=sum(v for k,v in c.items() if k in ('identity/known/rejected','identity/known/no_decision','pad/live/attack','pad/live/no_decision'))
   unknown=sum(v for k,v in c.items() if k.endswith('/no_decision'))
   ranked.append(((unsafe,failure,unknown),candidate,c))
- assert ranked,'no candidates'
+ _require(ranked, 'no candidates')
  ranked.sort(key=lambda x:(x[0],json.dumps(x[1],sort_keys=True)))
  return {'candidate':ranked[0][1],'calibration_counts':ranked[0][2],'ranking':'unsafe accepts, failed genuine attempts, no-decision count; no probability guarantee','minimum_attempts':min_attempts}
 
@@ -89,8 +93,8 @@ def statistics(rows,candidate,temporal=None):
  return {'counts':counts,'metrics':metrics,'scope':'Independent-attempt aggregate scores; no-decision included; not frame-level or confidence-interval claim'}
 
 def heldout(rows,frozen):
- validate(rows);test=[r for r in rows if r['split']=='test'];assert test,'no test attempts'
- assert not set(group_hashes(test))&set(frozen['selection_groups']),'heldout source overlaps selection'
+ validate(rows);test=[r for r in rows if r['split']=='test'];_require(test, 'no test attempts')
+ _require(not set(group_hashes(test))&set(frozen['selection_groups']), 'heldout source overlaps selection')
  return statistics(test,frozen['candidate'],frozen.get('temporal'))
 
 def main():
@@ -109,10 +113,10 @@ def main():
   result=heldout(data['records'],frozen);result['manifest_sha256']=manifest_sha;result['input_sha256']=hashlib.sha256(a.input.read_bytes()).hexdigest();result['config_sha256']=hashlib.sha256(a.evaluate_config.read_bytes()).hexdigest();a.output.parent.mkdir(parents=True,exist_ok=True)
   with a.output.open('x',encoding='utf-8') as f:json.dump(result,f,indent=2)
   return
- assert type(data['synthetic_only']) is bool
- assert data['valid_from_ms']<data['valid_until_ms']
- t=data['temporal'];assert t['samples']>=2 and 0<t['max_gap_ms']<=t['window_ms']
- assert all(isinstance(v,str) and v for v in data['binding'].values())
+ _require(type(data['synthetic_only']) is bool, 'invalid calibration input')
+ _require(data['valid_from_ms']<data['valid_until_ms'], 'invalid calibration input')
+ t=data['temporal'];_require(t['samples']>=2 and 0<t['max_gap_ms']<=t['window_ms'], 'invalid calibration input')
+ _require(all(isinstance(v,str) and v for v in data['binding'].values()), 'invalid calibration input')
  result=select(data['records'],data['candidates'],data['min_attempts'],data['temporal'])
  result['selection_groups']=group_hashes([r for r in data['records'] if r['split']!='test'])
  result.update(manifest_sha256=manifest_sha,schema=1,temporal=data['temporal'],valid_from_ms=data['valid_from_ms'],valid_until_ms=data['valid_until_ms'],data_version=data['data_version'],synthetic_only=data['synthetic_only'],binding=data['binding'],source_sha256=hashlib.sha256(a.input.read_bytes()).hexdigest(),production_approved=False)
