@@ -7,6 +7,11 @@ class PrivateExportTest(unittest.TestCase):
  def test_features_prohibited(self):
   d=self.data();d['rows'][0]['embedding']=[0]*512
   with self.assertRaises(ValueError):validate_capture(d)
+ def test_authorized_purpose_pairs(self):
+  for person,label,consent in [('participant-02','live-unknown-unassigned-split','participant-score-consent-20261114'),('self','screen-static-self-unassigned-split','user-screen-photo-consent-20261114')]:
+   d=self.data();d.update(participant=person,label=label,consent_reference=consent);validate_capture(d)
+   d['consent_reference']='user-self-score-consent-20261114'
+   with self.assertRaises(ValueError):validate_capture(d)
  def test_other_participant_rejected(self):
   d=self.data();d['participant']='other'
   with self.assertRaises(ValueError):validate_capture(d)

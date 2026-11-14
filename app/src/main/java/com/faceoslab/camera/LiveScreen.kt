@@ -38,14 +38,15 @@ class LiveScreen:ComponentActivity(){
  private var businessText:String?=null
  private val scoreCapture=com.faceoslab.identity.ScoreCapture()
  private var captureAttempt:String?=null
+ private var capturePurpose=com.faceoslab.identity.ScoreCapture.Purpose.SELF
  @Volatile private var captureStart=0L
  private val scoreWriter=Executors.newSingleThreadExecutor()
  private lateinit var captureStatus:TextView
  private fun stopScoreCapture(reason:String){
   val attempt=captureAttempt?:return;captureAttempt=null
-  val rows=scoreCapture.stop()
+  val rows=scoreCapture.stop();val purpose=capturePurpose
   captureStatus.text="采集已停止，正在保存分数…"
-  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
+  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason,purpose);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
  }
 
  private var reviewing=false
@@ -60,10 +61,16 @@ class LiveScreen:ComponentActivity(){
   if(intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="开始/重新采样3帧";setOnClickListener{business?.enrollment?.arm();reviewing=false;status.text="请保持本人单独入镜，采样不代表活体通过"}})
   if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
    captureStatus=TextView(this).apply{text="分数采集未开启"};layout.addView(captureStatus)
-   layout.addView(Button(this).apply{text="本人分数采集 / 停止";setOnClickListener{
-    if(captureAttempt!=null)stopScoreCapture("USER_STOP") else android.app.AlertDialog.Builder(this@LiveScreen).setTitle("仅本人真人测试")
-     .setMessage("确认只有本人入镜。仅保存分数、相对时间与匿名实验记录至本机私有目录，之后USB导出D盘；不保存图像或额外特征。最多300条，退出页面即停止。不要用于其他人或攻击素材。")
-     .setNegativeButton("取消",null).setPositiveButton("开始本人采集"){_,_->if(active && ready){captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();captureStatus.text="正在采集本人分数（最多300条）"}else captureStatus.text="模型尚未就绪，请稍后再试"}.show()
+   layout.addView(Button(this).apply{text="实验分数采集 / 停止";setOnClickListener{
+    if(captureAttempt!=null)stopScoreCapture("USER_STOP") else {
+     val choices=com.faceoslab.identity.ScoreCapture.Purpose.entries
+     android.app.AlertDialog.Builder(this@LiveScreen).setTitle("选择本次已授权用途")
+      .setItems(choices.map{it.title}.toTypedArray()){_,index->val selected=choices[index]
+       android.app.AlertDialog.Builder(this@LiveScreen).setTitle(selected.title)
+        .setMessage("请核对当前对象与所选用途一致。只保存匿名分数和实验元数据，不保存图像或额外特征，不注册参与者模板。屏幕模式仅使用已准备的本人照片。最多300条，退出即停止；标签来自你的选择，不是模型判断。")
+        .setNegativeButton("取消",null).setPositiveButton("确认并开始"){_,_->if(active && ready && captureAttempt==null){capturePurpose=selected;captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();captureStatus.text="正在采集：${selected.title}（最多300条）"}else captureStatus.text="模型未就绪或已有采集"}.show()
+      }.setNegativeButton("取消",null).show()
+    }
    }})
   }
   if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="删除手机上的实验分数";setOnClickListener{

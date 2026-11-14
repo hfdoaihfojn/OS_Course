@@ -6,8 +6,12 @@ ROOT=Path(__file__).resolve().parents[2]
 def validate_capture(data):
  allowed={'schema','synthetic_only','participant','consent_reference','attempt','session','device','date','alignment','assets','stop_reason','label','rows'}
  if set(data)!=allowed or data['schema']!='m4-score-capture-v1':raise ValueError('unexpected capture schema')
- if data['participant']!='self' or data['consent_reference']!='user-self-score-consent-20261114':raise ValueError('unsupported consent')
- if data['synthetic_only'] is not False or data['label']!='live-self-unassigned-split':raise ValueError('unsupported capture purpose')
+ purposes={
+  ('self','live-self-unassigned-split'):'user-self-score-consent-20261114',
+  ('participant-02','live-unknown-unassigned-split'):'participant-score-consent-20261114',
+  ('self','screen-static-self-unassigned-split'):'user-screen-photo-consent-20261114'}
+ if purposes.get((data['participant'],data['label']))!=data['consent_reference']:raise ValueError('unsupported consent/purpose')
+ if data['synthetic_only'] is not False:raise ValueError('unsupported capture purpose')
  if not isinstance(data['rows'],list) or len(data['rows'])>300:raise ValueError('capture too large')
  if not re.fullmatch(r'[a-f0-9-]{36}',data['attempt']) or data['session']!=data['attempt']:raise ValueError('invalid session')
  if data['stop_reason'] not in ('USER_STOP','PAGE_STOP','LIMIT','DELETE'):raise ValueError('invalid stop reason')
