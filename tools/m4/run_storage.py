@@ -12,7 +12,12 @@ def main():
  gate=validate_apk(ROOT,ROOT/'.local/m2/android-assets/m2',test)
  commands=[]
  def adb(*args):
-  r=subprocess.run([a.adb,'-s',a.serial,*args],capture_output=True,timeout=180);commands.append({'args':args,'returncode':r.returncode,'stdout':r.stdout.decode('utf-8','replace'),'stderr':r.stderr.decode('utf-8','replace')});(out/'commands.json').write_text(json.dumps(commands,ensure_ascii=False,indent=2),encoding='utf-8');r.check_returncode();return r.stdout
+  try:r=subprocess.run([a.adb,'-s',a.serial,*args],capture_output=True,timeout=180)
+  except subprocess.TimeoutExpired as error:
+   (out/'timeout-partial.txt').write_bytes((error.stdout or b'')+(error.stderr or b''))
+   (out/'timeout.json').write_text(json.dumps({'args':args,'timeout_seconds':180,'status':'not passed','cause':'unknown'},indent=2),encoding='utf-8')
+   raise
+  commands.append({'args':args,'returncode':r.returncode,'stdout':r.stdout.decode('utf-8','replace'),'stderr':r.stderr.decode('utf-8','replace')});(out/'commands.json').write_text(json.dumps(commands,ensure_ascii=False,indent=2),encoding='utf-8');r.check_returncode();return r.stdout
  manifest={'time':datetime.datetime.now().astimezone().isoformat(),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'status':subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),'asset_gate':gate,'apk':{},'scope':'Synthetic template persistence/deletion/key failures and model regression; no camera or real template'}
  for path,package in [(apk,'com.faceoslab'),(test,'com.faceoslab.test')]:
   adb('install','-r','-t',str(path));remote=adb('shell','pm','path',package).decode().strip().splitlines()[0].removeprefix('package:');sha=adb('shell','sha256sum',remote).decode().split()[0];assert sha==hashlib.sha256(path.read_bytes()).hexdigest();manifest['apk'][package]=sha

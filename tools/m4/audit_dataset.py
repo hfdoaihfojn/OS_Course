@@ -7,7 +7,7 @@ FIELDS={'id','participant','session','attempt','source_group','split','purpose',
 LABELS={'identity':{'enrolled','unknown','no_face','quality_reject','error'},'pad':{'bona_fide','attack','no_face','quality_reject','error'}}
 def audit(data,lock_sha):
  errors=[];rows=data.get('records',[])
- if data.get('schema')!=1 or type(data.get('synthetic_only')) is not bool:errors.append('invalid schema or synthetic flag')
+ if data.get('schema') not in (1,2) or type(data.get('synthetic_only')) is not bool:errors.append('invalid schema or synthetic flag')
  if data.get('model_lock_sha256')!=lock_sha:errors.append('model lock mismatch')
  if not isinstance(rows,list):return {'structural_pass':False,'errors':errors+['records must be a list'],'threshold_activation_allowed':False}
  seen=set();groups={};counts=Counter();participants=set();attempts=set()
@@ -15,7 +15,7 @@ def audit(data,lock_sha):
   if not isinstance(r,dict) or set(r)!=FIELDS or any(not isinstance(v,str) or not v.strip() for v in r.values()):errors.append(f'row {n}: missing/unknown/empty field');continue
   if r['id'] in seen:errors.append(f'row {n}: duplicate record')
   seen.add(r['id']);participants.add(r['participant']);attempts.add(r['attempt'])
-  if r['split'] not in {'enrollment','development','test'} or r['purpose'] not in LABELS or r['label'] not in LABELS.get(r['purpose'],set()):errors.append(f'row {n}: invalid split/purpose/label')
+  if r['split'] not in ({'enrollment','development','calibration','test'} if data.get('schema')==2 else {'enrollment','development','test'}) or r['purpose'] not in LABELS or r['label'] not in LABELS.get(r['purpose'],set()):errors.append(f'row {n}: invalid split/purpose/label')
   if r['split']=='enrollment' and (r['purpose']!='identity' or r['label']!='enrolled'):errors.append(f'row {n}: invalid enrollment record')
   try:datetime.date.fromisoformat(r['date'])
   except ValueError:errors.append(f'row {n}: invalid date')
@@ -32,7 +32,7 @@ def audit(data,lock_sha):
    if r['label']=='enrolled' and r['participant'] not in enrolled:errors.append(f'row {n}: known query without enrollment')
    if r['label']=='unknown' and r['participant'] in enrolled:errors.append(f'row {n}: unknown is enrolled')
  gaps=[]
- for split in ['development','test']:
+ for split in (['development','calibration','test'] if data.get('schema')==2 else ['development','test']):
   for purpose,labels in [('identity',['enrolled','unknown']),('pad',['bona_fide','attack'])]:
    for label in labels:
     if not counts[(split,purpose,label)]:gaps.append(f'{split}/{purpose}/{label}')

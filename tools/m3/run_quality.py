@@ -10,7 +10,11 @@ def main():
  stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S');out=ROOT/'docs/evidence/m3'/('quality-device-'+stamp);out.mkdir(parents=True)
  history=[]
  def adb(*command,timeout=180):
-  r=subprocess.run([args.adb,'-s',args.serial,*command],capture_output=True,timeout=timeout)
+  try:r=subprocess.run([args.adb,'-s',args.serial,*command],capture_output=True,timeout=timeout)
+  except subprocess.TimeoutExpired as error:
+   (out/'timeout-partial.txt').write_bytes((error.stdout or b'')+(error.stderr or b''))
+   (out/'timeout.json').write_text(json.dumps({'args':command,'timeout_seconds':timeout,'status':'not passed','cause':'unknown'},indent=2),encoding='utf-8')
+   raise
   history.append({'args':list(command),'returncode':r.returncode,'stdout':r.stdout.decode('utf-8','replace'),'stderr':r.stderr.decode('utf-8','replace')})
   (out/'commands.json').write_text(json.dumps(history,ensure_ascii=False,indent=2),encoding='utf-8')
   if r.returncode:raise RuntimeError(history[-1])

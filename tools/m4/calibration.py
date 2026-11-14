@@ -94,10 +94,19 @@ def heldout(rows,frozen):
  return statistics(test,frozen['candidate'],frozen.get('temporal'))
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--evaluate-config',type=Path);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--evaluate-config',type=Path);p.add_argument('--manifest',type=Path);a=p.parse_args()
  data=json.loads(a.input.read_text(encoding='utf-8'))
+ manifest_sha=None
+ if a.manifest:
+  from score_binding import bind
+  root=Path(__file__).resolve().parents[2]
+  bind(json.loads(a.manifest.read_text(encoding='utf-8')),data,hashlib.sha256((root/'docs/models/model-lock.json').read_bytes()).hexdigest())
+  manifest_sha=hashlib.sha256(a.manifest.read_bytes()).hexdigest()
+ elif data.get('synthetic_only') is not True:raise ValueError('real scores require --manifest; consent still requires human verification')
  if a.evaluate_config:
-  frozen=json.loads(a.evaluate_config.read_text());result=heldout(data['records'],frozen);result['config_sha256']=hashlib.sha256(a.evaluate_config.read_bytes()).hexdigest();a.output.parent.mkdir(parents=True,exist_ok=True)
+  frozen=json.loads(a.evaluate_config.read_text())
+  if data.get('synthetic_only') is not frozen.get('synthetic_only') or data.get('binding')!=frozen.get('binding'):raise ValueError('heldout provenance or model binding mismatch')
+  result=heldout(data['records'],frozen);result['manifest_sha256']=manifest_sha;result['input_sha256']=hashlib.sha256(a.input.read_bytes()).hexdigest();result['config_sha256']=hashlib.sha256(a.evaluate_config.read_bytes()).hexdigest();a.output.parent.mkdir(parents=True,exist_ok=True)
   with a.output.open('x',encoding='utf-8') as f:json.dump(result,f,indent=2)
   return
  assert type(data['synthetic_only']) is bool
@@ -106,7 +115,7 @@ def main():
  assert all(isinstance(v,str) and v for v in data['binding'].values())
  result=select(data['records'],data['candidates'],data['min_attempts'],data['temporal'])
  result['selection_groups']=group_hashes([r for r in data['records'] if r['split']!='test'])
- result.update(schema=1,temporal=data['temporal'],valid_from_ms=data['valid_from_ms'],valid_until_ms=data['valid_until_ms'],data_version=data['data_version'],synthetic_only=data['synthetic_only'],binding=data['binding'],source_sha256=hashlib.sha256(a.input.read_bytes()).hexdigest(),production_approved=False)
+ result.update(manifest_sha256=manifest_sha,schema=1,temporal=data['temporal'],valid_from_ms=data['valid_from_ms'],valid_until_ms=data['valid_until_ms'],data_version=data['data_version'],synthetic_only=data['synthetic_only'],binding=data['binding'],source_sha256=hashlib.sha256(a.input.read_bytes()).hexdigest(),production_approved=False)
  payload=json.dumps(result,sort_keys=True,separators=(',',':')).encode();a.output.parent.mkdir(parents=True,exist_ok=True)
  with a.output.open('xb') as f:f.write(payload)
  print(hashlib.sha256(payload).hexdigest())
