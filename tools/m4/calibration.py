@@ -21,7 +21,25 @@ def validate(rows):
    assert isinstance(r['top_correct'],bool)
    assert r['label']!='unknown' or not r['top_correct']
 
-def evaluate(rows,identity_threshold,margin,live,attack):
+def replay_pad(sequence,temporal,live,attack):
+ history=[];last=None;key=None;events=[];seen=set()
+ for frame in sequence:
+  time=frame['time_ms'];current=(frame['session'],frame['target'],frame['frame_id'])
+  assert isinstance(time,int) and time>=0
+  if last is not None:assert time>last,'nonmonotonic PAD samples'
+  frame_key=(frame['session'],frame['frame_id']);assert frame_key not in seen,'duplicate supporting frame';seen.add(frame_key)
+  newkey=(frame['session'],frame['target'],frame.get('template_version'),frame.get('config_version'))
+  if key!=newkey or last is not None and time-last>temporal['max_gap_ms']:history=[]
+  key=newkey;last=time;score=frame.get('score')
+  if score is not None:assert math.isfinite(score) and 0<=score<=1
+  state='live' if score is not None and score>=live else 'attack' if score is not None and score<=attack else 'no_decision'
+  if state=='no_decision' or history and history[-1][1]!=state:history=[]
+  if state!='no_decision':history.append((time,state))
+  history=[x for x in history if time-x[0]<=temporal['window_ms']][-temporal['samples']:]
+  events.append(state if len(history)>=temporal['samples'] else 'no_decision')
+ return {'events':events,'final':events[-1] if events else 'no_decision','ever_live': 'live' in events}
+
+def evaluate(rows,identity_threshold,margin,live,attack,temporal=None):
  assert -1<=identity_threshold<=1 and 0<margin<=2 and 0<=attack<live<=1
  counts={}
  for r in rows:
@@ -30,11 +48,14 @@ def evaluate(rows,identity_threshold,margin,live,attack):
    if r['kind']=='identity':
     accept=s>=identity_threshold and r['gap']>=margin
     outcome=('correct' if r['top_correct'] else 'wrong') if accept else 'rejected'
-   else:outcome='live' if s>=live else 'attack' if s<=attack else 'no_decision'
+   else:
+    if temporal:
+     replay=replay_pad(r.get('sequence',[]),temporal,live,attack);outcome='live' if replay['ever_live'] else replay['final']
+    else:outcome='live' if s>=live else 'attack' if s<=attack else 'no_decision'
   key='/'.join((r['kind'],r['label'],outcome));counts[key]=counts.get(key,0)+1
  return counts
 
-def select(rows,candidates,min_attempts):
+def select(rows,candidates,min_attempts,temporal=None):
  assert min_attempts>=1;validate(rows)
  calibration=[r for r in rows if r['split']=='calibration']
  for kind,labels in [('identity',['known','unknown']),('pad',['live','attack'])]:
@@ -42,9 +63,10 @@ def select(rows,candidates,min_attempts):
    selected=[r for r in calibration if r['kind']==kind and r['label']==label]
    assert len({r['attempt'] for r in selected})>=min_attempts,'insufficient independent attempts'
    assert any(r.get('score') is not None for r in selected),'no usable scores'
+   if kind=='pad' and temporal:assert all(len(r.get('sequence',[]))>=temporal['samples'] for r in selected),'PAD temporal samples missing'
  ranked=[]
  for candidate in candidates:
-  c=evaluate(calibration,**candidate)
+  c=evaluate(calibration,**candidate,temporal=temporal)
   # Explicit lexicographic candidate ranking: unsafe accepts, failed genuine attempts, uncertainty.
   unsafe=c.get('identity/unknown/wrong',0)+c.get('identity/known/wrong',0)+c.get('pad/attack/live',0)
   failure=sum(v for k,v in c.items() if k in ('identity/known/rejected','identity/known/no_decision','pad/live/attack','pad/live/no_decision'))
@@ -57,8 +79,8 @@ def select(rows,candidates,min_attempts):
 def group_hashes(rows):
  return sorted({hashlib.sha256((kind+":"+r[kind]).encode()).hexdigest() for r in rows for kind in ('session','source_group','attempt')})
 
-def statistics(rows,candidate):
- counts=evaluate(rows,**candidate);metrics={}
+def statistics(rows,candidate,temporal=None):
+ counts=evaluate(rows,**candidate,temporal=temporal);metrics={}
  for kind,labels in [('identity',['known','unknown']),('pad',['live','attack'])]:
   for label in labels:
    total=sum(v for k,v in counts.items() if k.startswith(kind+'/'+label+'/'))
@@ -69,7 +91,7 @@ def statistics(rows,candidate):
 def heldout(rows,frozen):
  validate(rows);test=[r for r in rows if r['split']=='test'];assert test,'no test attempts'
  assert not set(group_hashes(test))&set(frozen['selection_groups']),'heldout source overlaps selection'
- return statistics(test,frozen['candidate'])
+ return statistics(test,frozen['candidate'],frozen.get('temporal'))
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--evaluate-config',type=Path);a=p.parse_args()
@@ -82,7 +104,7 @@ def main():
  assert data['valid_from_ms']<data['valid_until_ms']
  t=data['temporal'];assert t['samples']>=2 and 0<t['max_gap_ms']<=t['window_ms']
  assert all(isinstance(v,str) and v for v in data['binding'].values())
- result=select(data['records'],data['candidates'],data['min_attempts'])
+ result=select(data['records'],data['candidates'],data['min_attempts'],data['temporal'])
  result['selection_groups']=group_hashes([r for r in data['records'] if r['split']!='test'])
  result.update(schema=1,temporal=data['temporal'],valid_from_ms=data['valid_from_ms'],valid_until_ms=data['valid_until_ms'],data_version=data['data_version'],synthetic_only=data['synthetic_only'],binding=data['binding'],source_sha256=hashlib.sha256(a.input.read_bytes()).hexdigest(),production_approved=False)
  payload=json.dumps(result,sort_keys=True,separators=(',',':')).encode();a.output.parent.mkdir(parents=True,exist_ok=True)

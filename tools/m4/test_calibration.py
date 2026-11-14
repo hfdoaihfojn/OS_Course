@@ -1,5 +1,5 @@
 import unittest,copy
-from calibration import select,validate,evaluate,heldout,group_hashes,statistics
+from calibration import select,validate,evaluate,heldout,group_hashes,statistics,replay_pad
 class CalibrationTest(unittest.TestCase):
  def data(self):
   rows=[]
@@ -30,4 +30,18 @@ class CalibrationTest(unittest.TestCase):
  def test_statistics_include_unknown_and_missing(self):
   d=self.data();d[0]['score']=None;r=statistics(d,self.config())
   self.assertEqual(1,r['metrics']['identity/known']['attempts']);self.assertEqual(1.0,r['metrics']['identity/known']['fractions']['no_decision'])
+ def test_temporal_pad_resets_on_target_gap_and_attack(self):
+  t=dict(samples=2,max_gap_ms=100,window_ms=200)
+  seq=[dict(time_ms=i*50,session='s',target='a',frame_id=i,score=x) for i,x in enumerate([.9,.9,.1,.1])]
+  self.assertEqual(['no_decision','live','no_decision','attack'],replay_pad(seq,t,.8,.2)['events'])
+  seq[1]['target']='b';self.assertEqual('no_decision',replay_pad(seq[:2],t,.8,.2)['final'])
+  seq[1]['target']='a';seq[1]['time_ms']=150;self.assertEqual('no_decision',replay_pad(seq[:2],t,.8,.2)['final'])
+ def test_repeated_supporting_frame_rejected(self):
+  t=dict(samples=2,max_gap_ms=100,window_ms=200)
+  seq=[dict(time_ms=i*50,session='s',target='a',frame_id=1,score=.9) for i in range(2)]
+  with self.assertRaises(AssertionError):replay_pad(seq,t,.8,.2)
+ def test_template_version_resets_pad(self):
+  t=dict(samples=2,max_gap_ms=100,window_ms=200)
+  seq=[dict(time_ms=i*50,session='s',target='a',frame_id=i,template_version=i,score=.9) for i in range(2)]
+  self.assertEqual('no_decision',replay_pad(seq,t,.8,.2)['final'])
 if __name__=='__main__':unittest.main()
