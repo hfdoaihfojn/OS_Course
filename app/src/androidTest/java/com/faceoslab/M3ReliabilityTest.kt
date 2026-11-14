@@ -98,4 +98,16 @@ class M3ReliabilityTest {
    }finally{finish(a)}
   }
  }
+ @Test fun busyCasRejectionAndCloseFailurePreserveOwner(){
+  val entered=CountDownLatch(1);val release=CountDownLatch(1)
+  M3TestHooks.beforeRun={entered.countDown();check(release.await(15,TimeUnit.SECONDS))}
+  val a=launch()
+  try{await{events.any{it.second=="MODEL_READY"}};a.consume(syntheticImage());assertTrue(entered.await(10,TimeUnit.SECONDS))
+   val closes=AtomicInteger();val base=syntheticImage(closed=closes)
+   a.consume(object:androidx.camera.core.ImageProxy by base{override fun close(){base.close();throw IllegalStateException("injected busy close")}})
+   assertTrue(a.busyForTest());assertEquals(1,closes.get());assertEquals(1,events.count{it.first==2L && it.second=="FAILED_CLOSE_IllegalStateException"})
+   assertFalse(events.any{it.first==2L && it.second=="SUBMITTED"});release.countDown();M3TestHooks.beforeRun=null
+   await{!a.busyForTest()};a.consume(syntheticImage());await{events.any{it.first==3L && (it.second=="APPLIED" || it.second=="DROPPED_NO_TRANSFORM")}};await{!a.busyForTest()}
+  }finally{release.countDown();finish(a)}
+ }
 }

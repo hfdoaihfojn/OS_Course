@@ -17,6 +17,6 @@ def main():
  for path,package in [(apk,'com.faceoslab'),(test,'com.faceoslab.test')]:
   adb('install','-r','-t',str(path));remote=adb('shell','pm','path',package).decode().strip().splitlines()[0].removeprefix('package:');sha=adb('shell','sha256sum',remote).decode().split()[0];assert sha==hashlib.sha256(path.read_bytes()).hexdigest();manifest['apk'][package]=sha
  (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
- r=adb('shell','am','instrument','-w','-r','-e','class','com.faceoslab.M4StorageTest,com.faceoslab.M4ModelTest,com.faceoslab.M4PipelineTest','com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner');(out/'instrumentation.txt').write_bytes(r);print(r.decode('utf-8','replace'));assert b'OK (' in r and b'FAILURES' not in r
+ r=adb('shell','am','instrument','-w','-r','-e','class','com.faceoslab.M4StorageTest,com.faceoslab.M4ModelTest,com.faceoslab.M4PipelineTest,com.faceoslab.M4PolicyConfigurationTest','com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner');(out/'instrumentation.txt').write_bytes(r);print(r.decode('utf-8','replace'));assert b'OK (' in r and b'FAILURES' not in r
  (out/'model-report.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m4-model-report.json'));print('Saved',out)
 if __name__=='__main__':main()

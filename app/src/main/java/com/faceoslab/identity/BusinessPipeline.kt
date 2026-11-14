@@ -12,7 +12,8 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  private val embedder=Embedder(context)
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
- private val decisionPolicy=DecisionPolicy()
+ private val configuration=PolicyConfiguration.load(context)
+ private val decisionPolicy=configuration.policy?:DecisionPolicy()
  private var session=-1L
  private var lastBox:FloatArray?=null
  private var target=0L
@@ -40,9 +41,17 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
    val snapshot=repository.snapshot(contract)
    try{
     val decision=decisionPolicy.evaluate(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score,feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)})
-    check(decision.status==DecisionPolicy.Status.UNCALIBRATED && decision.identityId==null)
+    val expired=configuration.policy!=null && System.currentTimeMillis()>=configuration.expiresAtMs
+    if(expired)decisionPolicy.clear()
+    val text=if(expired)"标定配置已过期，拒绝放行" else when(decision.status){
+     DecisionPolicy.Status.UNCALIBRATED->"三模型已执行；${configuration.message}，暂不作判定"
+     DecisionPolicy.Status.INSUFFICIENT->"活体证据不足，暂不判定身份"
+     DecisionPolicy.Status.ATTACK_SUSPECTED->"疑似攻击，身份结果已失效"
+     DecisionPolicy.Status.UNKNOWN->"未知身份或匹配不确定"
+     DecisionPolicy.Status.MATCH->"真人证据有效；已注册身份：${snapshot.entries.firstOrNull{it.id==decision.identityId}?.nickname?:"模板已失效"}"
+    }
     enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
-    return Result("三模型已执行；身份/PAD阈值未标定，暂不作判定",snapshot.version,enrollment.count(),captureToken)
+    return Result(text,snapshot.version,enrollment.count(),captureToken)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
