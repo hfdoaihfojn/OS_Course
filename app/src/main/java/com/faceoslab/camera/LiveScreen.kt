@@ -57,7 +57,7 @@ class LiveScreen:ComponentActivity(){
    } catch(e:Exception) { modelFailure="模型加载失败，请关闭后重试";event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults()} } }
   }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure="模型任务不可用，请关闭后重试";event(0,"MODEL_REJECTED");clearResults() }
  }
- private fun clearResults(){business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
+ private fun clearResults(){businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
   event(0,"BIND_ELIGIBLE");if(M3TestHooks.suppressCamera)return
@@ -96,15 +96,27 @@ class LiveScreen:ComponentActivity(){
      else {
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
-      val currentDecision=decision?.takeIf{business?.isCurrent(it)==true}
-      businessText=currentDecision?.text
-      if(intent.hasExtra("enroll") && currentDecision!=null){businessText=currentDecision.text+"；采样 ${currentDecision.sampleCount}/3";if(currentDecision.sampleCount==3 && !reviewing)reviewEnrollment(currentDecision.enrollmentToken,epoch)}
+      updateBusiness(decision,epoch,business)
       showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000)
      }
     }
    }catch(e:Exception){postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
   }catch(e:Exception){release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
  }
+ private var businessUiSequence=0L
+ internal fun updateBusiness(decision:com.faceoslab.identity.BusinessPipeline.Result?,epoch:Long,pipeline:com.faceoslab.identity.BusinessPipeline?){
+  val sequence=++businessUiSequence
+  if(!valid(epoch)){businessText=null;return}
+      val currentDecision=decision?.takeIf{pipeline?.isCurrent(it)==true}
+      businessText=currentDecision?.text
+      if(intent.hasExtra("enroll") && currentDecision!=null){businessText=currentDecision.text+"；采样 ${currentDecision.sampleCount}/3";if(currentDecision.sampleCount==3 && !reviewing)reviewEnrollment(currentDecision.enrollmentToken,epoch)}
+  if(currentDecision!=null && currentDecision.validUntilMs!=Long.MAX_VALUE){
+   val wait=(currentDecision.validUntilMs-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1)
+   main.postDelayed({if(valid(epoch) && sequence==businessUiSequence && pipeline?.isCurrent(currentDecision)!=true){clearResults();status.text="业务证据已过期，等待新结果"}},wait)
+  }
+
+ }
+ internal fun businessStateForTest()=businessText to reviewing
  private fun reviewEnrollment(token:Long,epoch:Long){
   reviewing=true
   try{inference.execute{try{val pipeline=checkNotNull(business);val review=pipeline.review(token)

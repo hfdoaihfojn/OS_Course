@@ -26,7 +26,7 @@ class IdentityCoreTest {
  @Test fun knownUnknownAndAmbiguity(){val p=IdentityMatching.Policy(.8,.1,"synthetic-only");val a=IdentityMatching.Candidate("a",listOf(vector(0)))
   assertEquals("a",IdentityMatching.match(vector(0),listOf(a),p).id)
   assertEquals("UNKNOWN",IdentityMatching.match(vector(1),listOf(a),p).reason)
-  assertEquals("UNKNOWN",IdentityMatching.match(vector(0),listOf(a,IdentityMatching.Candidate("b",listOf(vector(0)))),p).reason)
+  assertEquals("AMBIGUOUS",IdentityMatching.match(vector(0),listOf(a,IdentityMatching.Candidate("b",listOf(vector(0)))),p).reason)
   assertEquals("EMPTY",IdentityMatching.match(vector(0),emptyList(),p).reason)
  }
  @Test fun normalizationAndInvalidInputs(){assertEquals(1.0,IdentityMatching.cosine(vector(0),FloatArray(512){if(it==0)20f else 0f}),1e-6);assertThrows(IllegalArgumentException::class.java){IdentityMatching.normalize(FloatArray(512))};assertThrows(IllegalArgumentException::class.java){IdentityMatching.normalize(floatArrayOf(1f))}}

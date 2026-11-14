@@ -19,7 +19,8 @@ object IdentityMatching {
   if(candidates.isEmpty())return Match(null,null,null,"EMPTY")
   val ranked=candidates.map{it.id to it.templates.maxOf{v->cosine(q,v)}}.sortedByDescending{it.second}
   val first=ranked[0];val gap=if(ranked.size>1)first.second-ranked[1].second else null
-  val accepted=first.second>=policy.threshold && (gap==null || gap>=policy.margin)
-  return Match(if(accepted)first.first else null,first.second,gap,if(accepted)"MATCH" else "UNKNOWN")
+  val separated=gap==null || (gap>0 && gap>=policy.margin)
+  val accepted=first.second>=policy.threshold && separated
+  return Match(if(accepted)first.first else null,first.second,gap,if(accepted)"MATCH" else if(first.second>=policy.threshold && !separated)"AMBIGUOUS" else "UNKNOWN")
  }
 }

@@ -54,13 +54,36 @@ def select(rows,candidates,min_attempts):
  ranked.sort(key=lambda x:(x[0],json.dumps(x[1],sort_keys=True)))
  return {'candidate':ranked[0][1],'calibration_counts':ranked[0][2],'ranking':'unsafe accepts, failed genuine attempts, no-decision count; no probability guarantee','minimum_attempts':min_attempts}
 
+def group_hashes(rows):
+ return sorted({hashlib.sha256((kind+":"+r[kind]).encode()).hexdigest() for r in rows for kind in ('session','source_group','attempt')})
+
+def statistics(rows,candidate):
+ counts=evaluate(rows,**candidate);metrics={}
+ for kind,labels in [('identity',['known','unknown']),('pad',['live','attack'])]:
+  for label in labels:
+   total=sum(v for k,v in counts.items() if k.startswith(kind+'/'+label+'/'))
+   outcomes={k.split('/')[-1]:v for k,v in counts.items() if k.startswith(kind+'/'+label+'/')}
+   metrics[kind+'/'+label]={'attempts':total,'outcomes':outcomes,'fractions':{k:v/total for k,v in outcomes.items()} if total else {}}
+ return {'counts':counts,'metrics':metrics,'scope':'Independent-attempt aggregate scores; no-decision included; not frame-level or confidence-interval claim'}
+
+def heldout(rows,frozen):
+ validate(rows);test=[r for r in rows if r['split']=='test'];assert test,'no test attempts'
+ assert not set(group_hashes(test))&set(frozen['selection_groups']),'heldout source overlaps selection'
+ return statistics(test,frozen['candidate'])
+
 def main():
- p=argparse.ArgumentParser();p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
- data=json.loads(a.input.read_text(encoding='utf-8'));assert type(data['synthetic_only']) is bool
+ p=argparse.ArgumentParser();p.add_argument('input',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--evaluate-config',type=Path);a=p.parse_args()
+ data=json.loads(a.input.read_text(encoding='utf-8'))
+ if a.evaluate_config:
+  frozen=json.loads(a.evaluate_config.read_text());result=heldout(data['records'],frozen);result['config_sha256']=hashlib.sha256(a.evaluate_config.read_bytes()).hexdigest();a.output.parent.mkdir(parents=True,exist_ok=True)
+  with a.output.open('x',encoding='utf-8') as f:json.dump(result,f,indent=2)
+  return
+ assert type(data['synthetic_only']) is bool
  assert data['valid_from_ms']<data['valid_until_ms']
  t=data['temporal'];assert t['samples']>=2 and 0<t['max_gap_ms']<=t['window_ms']
  assert all(isinstance(v,str) and v for v in data['binding'].values())
  result=select(data['records'],data['candidates'],data['min_attempts'])
+ result['selection_groups']=group_hashes([r for r in data['records'] if r['split']!='test'])
  result.update(schema=1,temporal=data['temporal'],valid_from_ms=data['valid_from_ms'],valid_until_ms=data['valid_until_ms'],data_version=data['data_version'],synthetic_only=data['synthetic_only'],binding=data['binding'],source_sha256=hashlib.sha256(a.input.read_bytes()).hexdigest(),production_approved=False)
  payload=json.dumps(result,sort_keys=True,separators=(',',':')).encode();a.output.parent.mkdir(parents=True,exist_ok=True)
  with a.output.open('xb') as f:f.write(payload)

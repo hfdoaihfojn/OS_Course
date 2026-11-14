@@ -18,11 +18,12 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  private var lastBox:FloatArray?=null
  private var target=0L
  private var lastTime=-1L
- data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0)
+ data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE)
  fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result = try {
   processFrame(image,faces,epoch,timeMs,event)
  }catch(e:Exception){reset();throw e}
  private fun processFrame(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit):Result {
+  val startedMs=android.os.SystemClock.elapsedRealtime()
   val captureToken=enrollment.token()
   if(session!=epoch || lastTime<0 || timeMs-lastTime>1500){reset();session=epoch}
   lastTime=timeMs
@@ -47,15 +48,17 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
      DecisionPolicy.Status.UNCALIBRATED->"三模型已执行；${configuration.message}，暂不作判定"
      DecisionPolicy.Status.INSUFFICIENT->"活体证据不足，暂不判定身份"
      DecisionPolicy.Status.ATTACK_SUSPECTED->"疑似攻击，身份结果已失效"
-     DecisionPolicy.Status.UNKNOWN->"未知身份或匹配不确定"
+     DecisionPolicy.Status.UNKNOWN->"未知身份"
+     DecisionPolicy.Status.UNCERTAIN->"匹配不确定，拒绝放行"
      DecisionPolicy.Status.MATCH->"真人证据有效；已注册身份：${snapshot.entries.firstOrNull{it.id==decision.identityId}?.nickname?:"模板已失效"}"
     }
     enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
-    return Result(text,snapshot.version,enrollment.count(),captureToken)
+    val deadline=if(configuration.policy==null)startedMs+configuration.evidenceAgeMs else minOf(startedMs+configuration.evidenceAgeMs,android.os.SystemClock.elapsedRealtime()+(configuration.expiresAtMs-System.currentTimeMillis()).coerceAtLeast(0))
+    return Result(text,snapshot.version,enrollment.count(),captureToken,deadline)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
- fun isCurrent(result:Result)=result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken))
+ fun isCurrent(result:Result)=android.os.SystemClock.elapsedRealtime()<result.validUntilMs && (configuration.policy==null || System.currentTimeMillis()<configuration.expiresAtMs) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
  fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token)
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
  fun reset(){enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}

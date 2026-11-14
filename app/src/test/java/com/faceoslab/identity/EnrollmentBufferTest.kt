@@ -12,4 +12,14 @@ class EnrollmentBufferTest {
  @Test fun commitRejectsStaleTokenAndVersion(){val b=EnrollmentBuffer();val token=b.arm();repeat(3){b.offer(token,key,it*500L,feature())};assertThrows(IllegalStateException::class.java){b.commit(token,1){error("must not run")}};b.arm();assertThrows(IllegalStateException::class.java){b.commit(token,0){error("must not run")}}}
  @Test fun commitFailureWipesOwnedSamples(){val b=EnrollmentBuffer();val token=b.arm();repeat(3){b.offer(token,key,it*500L,feature())};var owned=listOf<FloatArray>();assertThrows(IllegalArgumentException::class.java){b.commit(token,0){owned=it;throw IllegalArgumentException("failure")}};assertTrue(owned.all{v->v.all{it==0f}});assertEquals(0,b.count());assertFalse(b.current(token))}
  @Test fun successfulCommitCannotRepeat(){val b=EnrollmentBuffer();val token=b.arm();repeat(3){b.offer(token,key,it*500L,feature())};assertEquals("saved",b.commit(token,0){"saved"});assertThrows(IllegalStateException::class.java){b.commit(token,0){"duplicate"}}}
+ @Test fun invalidationBeforeCommitRejectsAndCommitBeforeInvalidationSerializes(){
+  fun fill(b:EnrollmentBuffer):Long {val t=b.arm();repeat(3){b.offer(t,key,it*500L,feature())};return t}
+  val cancelled=EnrollmentBuffer();val stale=fill(cancelled);cancelled.invalidate();assertThrows(IllegalStateException::class.java){cancelled.commit(stale,0){"forbidden"}}
+  val b=EnrollmentBuffer();val token=fill(b);val entered=java.util.concurrent.CountDownLatch(1);val release=java.util.concurrent.CountDownLatch(1)
+  val pool=java.util.concurrent.Executors.newFixedThreadPool(2)
+  try{val save=pool.submit<String>{b.commit(token,0){entered.countDown();check(release.await(3,java.util.concurrent.TimeUnit.SECONDS));"committed"}}
+   assertTrue(entered.await(3,java.util.concurrent.TimeUnit.SECONDS));val clear=pool.submit{b.clear()}
+   release.countDown();assertEquals("committed",save.get(3,java.util.concurrent.TimeUnit.SECONDS));clear.get(3,java.util.concurrent.TimeUnit.SECONDS);assertFalse(b.current(token));assertEquals(0,b.count())
+  }finally{release.countDown();pool.shutdownNow()}
+ }
 }

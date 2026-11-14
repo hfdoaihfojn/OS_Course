@@ -110,4 +110,28 @@ class M3ReliabilityTest {
    await{!a.busyForTest()};a.consume(syntheticImage());await{events.any{it.first==3L && (it.second=="APPLIED" || it.second=="DROPPED_NO_TRANSFORM")}};await{!a.busyForTest()}
   }finally{release.countDown();finish(a)}
  }
+ @Test fun completedDecisionCannotRestoreBusinessAfterTemplateMutation(){
+  val a=launch();val name="ui-version-${java.util.UUID.randomUUID()}.db";val context=inst.targetContext
+  try{await{events.any{it.second=="MODEL_READY"}}
+   com.faceoslab.identity.IdentityRepository.isolated(context,name).use{r->com.faceoslab.identity.BusinessPipeline(context,r).use{p->
+    val contract=listOf("edgeface_xxs","minifas_v2").joinToString("|"){id->org.json.JSONObject(context.assets.open("m4/$id.json").bufferedReader().use{it.readText()}).getString("onnx_sha256")}+"|alignment-similarity-rgb112-v1"
+    val v=FloatArray(512){if(it==0)1f else 0f};val id=r.save("synthetic",listOf(v),contract,0)
+    for(replace in listOf(true,false)){
+     val version=r.snapshot(contract).also{it.entries.forEach{e->e.templates.forEach{it.fill(0f)}}}.version
+     val pending=com.faceoslab.identity.BusinessPipeline.Result("obsolete business",version,3,p.enrollment.token())
+     if(replace)r.save("replacement",listOf(v),contract,version,id) else r.delete(id)
+     inst.runOnMainSync{a.intent.putExtra("enroll","synthetic");a.updateBusiness(pending,a.epochForTest(),p);assertNull(a.businessStateForTest().first);assertFalse(a.businessStateForTest().second)}
+    }
+   }}
+  }finally{finish(a);context.deleteDatabase(name);java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry("faceos-test-$name")}}
+ }
+ @Test fun businessEvidenceExpiresWithoutNewFrameAndOldTimerCannotClearNewResult(){
+  val a=launch();val context=inst.targetContext;val name="expiry-${java.util.UUID.randomUUID()}.db"
+  try{await{events.any{it.second=="MODEL_READY"}};com.faceoslab.identity.IdentityRepository.isolated(context,name).use{r->com.faceoslab.identity.BusinessPipeline(context,r).use{p->
+   inst.runOnMainSync{a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("synthetic-current",-1,validUntilMs=android.os.SystemClock.elapsedRealtime()+80),a.epochForTest(),p);assertEquals("synthetic-current",a.businessStateForTest().first)}
+   await{a.businessStateForTest().first==null};inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("过期"))}
+   inst.runOnMainSync{a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("old",-1,validUntilMs=android.os.SystemClock.elapsedRealtime()+80),a.epochForTest(),p);a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("new",-1),a.epochForTest(),p)}
+   Thread.sleep(150);inst.waitForIdleSync();inst.runOnMainSync{assertEquals("new",a.businessStateForTest().first)}
+  }}}finally{finish(a);context.deleteDatabase(name);java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry("faceos-test-$name")}}
+ }
 }

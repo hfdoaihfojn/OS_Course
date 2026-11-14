@@ -9,8 +9,9 @@ class EnrollmentBuffer {
  @Synchronized fun clear(){samples.forEach{it.fill(0f)};samples.clear();enabled=false;key=null;last=-1;token++}
  @Synchronized fun token()=token
  @Synchronized fun offer(startToken:Long,current:Key,time:Long,feature:FloatArray){
-  if(!enabled || startToken!=token || samples.size>=3)return
+  if(!enabled || startToken!=token)return
   if(key!=null && key!=current){clear();return}
+  if(samples.size>=3)return
   if(last>=0 && time-last<500)return
   key=current;samples.add(IdentityMatching.normalize(feature));last=time
  }

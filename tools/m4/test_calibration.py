@@ -1,5 +1,5 @@
 import unittest,copy
-from calibration import select,validate,evaluate
+from calibration import select,validate,evaluate,heldout,group_hashes,statistics
 class CalibrationTest(unittest.TestCase):
  def data(self):
   rows=[]
@@ -23,4 +23,11 @@ class CalibrationTest(unittest.TestCase):
   with self.assertRaises(AssertionError):validate(d)
   d=self.data();r=copy.deepcopy(d[0]);r['id']='copy';d.append(r)
   with self.assertRaises(AssertionError):validate(d)
+ def test_heldout_overlap_rejected(self):
+  d=self.data();f={'candidate':self.config(),'selection_groups':group_hashes(d)}
+  for r in d:r['split']='test'
+  with self.assertRaises(AssertionError):heldout(d,f)
+ def test_statistics_include_unknown_and_missing(self):
+  d=self.data();d[0]['score']=None;r=statistics(d,self.config())
+  self.assertEqual(1,r['metrics']['identity/known']['attempts']);self.assertEqual(1.0,r['metrics']['identity/known']['fractions']['no_decision'])
 if __name__=='__main__':unittest.main()
