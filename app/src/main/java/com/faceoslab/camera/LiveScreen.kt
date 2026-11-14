@@ -96,8 +96,9 @@ class LiveScreen:ComponentActivity(){
      else {
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
-      businessText=if(decision!=null && business?.isCurrent(decision)==true)decision.text else null
-      if(intent.hasExtra("enroll") && decision!=null){businessText=decision.text+"；采样 ${decision.sampleCount}/3";if(decision.sampleCount==3 && !reviewing)reviewEnrollment(decision.enrollmentToken,epoch)}
+      val currentDecision=decision?.takeIf{business?.isCurrent(it)==true}
+      businessText=currentDecision?.text
+      if(intent.hasExtra("enroll") && currentDecision!=null){businessText=currentDecision.text+"；采样 ${currentDecision.sampleCount}/3";if(currentDecision.sampleCount==3 && !reviewing)reviewEnrollment(currentDecision.enrollmentToken,epoch)}
       showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000)
      }
     }
@@ -107,7 +108,7 @@ class LiveScreen:ComponentActivity(){
  private fun reviewEnrollment(token:Long,epoch:Long){
   reviewing=true
   try{inference.execute{try{val pipeline=checkNotNull(business);val review=pipeline.review(token)
-   main.post{if(!valid(epoch)){pipeline.enrollment.clear();reviewing=false;return@post}
+   main.post{if(!valid(epoch) || !pipeline.isCurrent(review)){reviewing=false;return@post}
     val near=review.nearestName?.let{"最相似已存模板：$it，相似度${"%.3f".format(review.score)}。未标定，不自动认定重复。"}?:"模板库为空。"
     fun save(replace:Boolean){try{inference.execute{try{check(valid(epoch));pipeline.save(review,intent.getStringExtra("enroll")?:"",replace);main.post{if(valid(epoch)){status.text="模板已加密保存；身份阈值仍未标定";finish()}}}catch(e:Exception){main.post{if(valid(epoch)){status.text="保存失败或采样失效，请重新采样";reviewing=false}}}}}catch(_:java.util.concurrent.RejectedExecutionException){pipeline.enrollment.clear();reviewing=false}}
     val dialog=android.app.AlertDialog.Builder(this).setTitle("确认保存3个研究模板").setMessage(near+"\n仅保存特征，不保存图像。确认采样全程为你本人。").setNegativeButton("取消"){_,_->pipeline.enrollment.clear();reviewing=false}.setPositiveButton("新建保存"){_,_->save(false)}

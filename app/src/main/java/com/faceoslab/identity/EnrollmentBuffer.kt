@@ -17,4 +17,10 @@ class EnrollmentBuffer {
  @Synchronized fun invalidate(){if(key!=null)clear()}
  @Synchronized fun count()=samples.size
  @Synchronized fun ready(expectedToken:Long):Pair<Key,List<FloatArray>>?=if(enabled && token==expectedToken && samples.size==3)checkNotNull(key) to samples.map{it.copyOf()} else null
+ /** Linearization point: invalidation and commit share this monitor. Never copy then commit unlocked. */
+ @Synchronized fun <T> commit(expectedToken:Long,version:Long,action:(List<FloatArray>)->T):T {
+  check(enabled && token==expectedToken && samples.size==3 && key?.version==version){"采样已失效"}
+  try{return action(samples)}finally{clear()}
+ }
+ @Synchronized fun current(expectedToken:Long)=token==expectedToken
 }

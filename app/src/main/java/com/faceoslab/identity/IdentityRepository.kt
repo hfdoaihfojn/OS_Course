@@ -31,6 +31,7 @@ class IdentityRepository private constructor(context:Context,private val databas
  private val db=Room.databaseBuilder(context.applicationContext,IdentityDatabase::class.java,databaseName).build()
  private val dao=db.identities()
  @Volatile private var observedVersion=-1L
+ internal var decodedArrayObserverForTest:((FloatArray)->Unit)?=null
  data class Identity(val id:String,val nickname:String,val templates:List<FloatArray>)
  data class Snapshot(val version:Long,val entries:List<Identity>)
  class UnreadableTemplate(cause:Exception):IllegalStateException("模板不可读取，请删除失效身份并重新注册",cause)
@@ -47,17 +48,20 @@ class IdentityRepository private constructor(context:Context,private val databas
  }
  @Synchronized fun snapshot(contract:String):Snapshot {
   val version=dao.version()?:0L;observedVersion=version
+  val allocated=mutableListOf<FloatArray>()
+  try {
   val entries=dao.all().map{row->
    try{
     check(row.contract==contract){"Model/alignment version mismatch"}
     val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,row.iv));cipher.updateAAD(aad(row))
     val plaintext=cipher.doFinal(row.encrypted)
     try{val buffer=ByteBuffer.wrap(plaintext);val count=buffer.int;require(count in 1..5 && plaintext.size==4+count*512*4)
-     Identity(row.id,row.nickname,List(count){FloatArray(512){buffer.float}.also{v->require(v.all{it.isFinite()})}})
+     Identity(row.id,row.nickname,List(count){FloatArray(512).also{v->allocated.add(v);decodedArrayObserverForTest?.invoke(v);for(i in v.indices)v[i]=buffer.float;require(v.all{it.isFinite()})}})
     }finally{plaintext.fill(0)}
    }catch(e:Exception){throw UnreadableTemplate(e)}
   }
   return Snapshot(version,entries)
+  }catch(e:Exception){allocated.forEach{it.fill(0f)};observedVersion=-1L;throw e}
  }
  data class Summary(val id:String,val nickname:String)
  @Synchronized fun summaries()=dao.all().map{Summary(it.id,it.nickname)}

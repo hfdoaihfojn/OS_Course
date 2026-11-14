@@ -46,7 +46,8 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
- fun isCurrent(result:Result)=result.templateVersion<0 || repository.isCurrent(result.templateVersion)
+ fun isCurrent(result:Result)=result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken))
+ fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token)
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
  fun reset(){enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
  data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
@@ -59,8 +60,9 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
   }finally{snapshot.entries.forEach{e->e.templates.forEach{it.fill(0f)}}}}finally{candidate.second.forEach{it.fill(0f)}}
  }
  fun save(review:Review,nickname:String,replace:Boolean){
-  val candidate=checkNotNull(enrollment.ready(review.token)){"采样已取消"}
-  try{check(candidate.first.version==review.version);repository.save(nickname,candidate.second,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)}finally{candidate.second.forEach{it.fill(0f)};enrollment.clear()}
+  enrollment.commit(review.token,review.version){templates->
+   repository.save(nickname,templates,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)
+  }
  }
  override fun close(){enrollment.clear();try{embedder.close()}finally{pad.close()}}
 }
