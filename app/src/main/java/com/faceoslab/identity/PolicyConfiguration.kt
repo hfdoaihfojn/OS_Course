@@ -30,6 +30,7 @@ object PolicyConfiguration {
   require(json.getInt("schema")==1 && !json.getBoolean("synthetic_only") && json.getBoolean("production_approved"))
   val binding=json.getJSONObject("binding")
   require(binding.keys().asSequence().toSet()==expected.keys().asSequence().toSet());for(k in expected.keys())require(binding.getString(k)==expected.getString(k))
+  require(json.getString("data_version").isNotBlank())
   require(json.getString("source_sha256").matches(Regex("[0-9a-f]{64}")))
   val from=json.getLong("valid_from_ms");val until=json.getLong("valid_until_ms");require(from<=now && now<until)
   val c=json.getJSONObject("candidate");val temporal=json.getJSONObject("temporal")
