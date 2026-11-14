@@ -11,3 +11,6 @@
 现有audit_dataset.py是较早的资料预检格式（enrollment/development/test），与本分数工具的calibration划分不是同一输入格式；目前没有自动适配/真实采集导出闭环。真实数据进入前须明确映射与独立会话划分，不能直接混用。正式manifest仍为0条。真实采集分数保存范围、正式阈值与安全注册启用仍待用户批准。
 
 对齐B已获用户批准：exact_alignment_reference.py用独立最小二乘与精确双线性逆warp验证4组历史Android合成捕获，像素最大误差0。算法及已有模板契约不变。旧官方OpenCV非整数完整链路失败保留，不以余弦较小或本参考通过覆盖。
+
+
+2026-11-14更新：schema2资料清单已补calibration划分；calibration.py --manifest执行score_binding严格逐条校验，真实输入必须提供。schema1历史资料保持兼容但不能作为新分数绑定入口。上文“没有自动适配”的历史限制已由显式绑定接口部分解决，手机实际采集/导出仍未实现。独立评价同时核对合成标志与模型binding，冻结记录manifest摘要。
