@@ -122,8 +122,8 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val decision=business?.process(rgb,faces,epoch,SystemClock.elapsedRealtime(),scoreToken!=null){stage->event(id,"M4_$stage")}
-    if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=SystemClock.elapsedRealtime()-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,SystemClock.elapsedRealtime()-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES")
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val policyTime=SystemClock.elapsedRealtime();val decision=business?.process(rgb,faces,epoch,policyTime,scoreToken!=null){stage->event(id,"M4_$stage")}
+    if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES")
      scoreCapture.add(scoreToken,observed);if(scoreCapture.isFull())main.post{if(scoreCapture.token()==scoreToken)stopScoreCapture("LIMIT")}}
     event(id,"RUN_END")
     postOutcome(id,epoch) {

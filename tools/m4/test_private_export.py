@@ -3,6 +3,12 @@ from export_private_scores import validate_capture
 class PrivateExportTest(unittest.TestCase):
  def data(self):
   return dict(schema='m4-score-capture-v1',synthetic_only=False,participant='self',consent_reference='user-self-score-consent-20261114',attempt='00000000-0000-0000-0000-000000000001',session='00000000-0000-0000-0000-000000000001',device='synthetic',date='2026-11-14',alignment='fixture',assets={},stop_reason='USER_STOP',label='live-self-unassigned-split',rows=[dict(frame_id=1,time_ms=1,epoch=0,target=1,template_version=0,outcome='NO_FACE',pad=None,cosine=None,gap=None,candidates=0)])
+ def test_versioned_time_contract(self):
+  d=self.data();d.update(schema='m4-score-capture-v2',time_basis='policy-start-relative;model-error=error-observed-relative');validate_capture(d)
+  d['time_basis']='guessed-start'
+  with self.assertRaises(ValueError):validate_capture(d)
+  del d['time_basis']
+  with self.assertRaises(ValueError):validate_capture(d)
  def test_only_expected_fields(self):self.assertEqual(1,len(validate_capture(self.data())['rows']))
  def test_features_prohibited(self):
   d=self.data();d['rows'][0]['embedding']=[0]*512

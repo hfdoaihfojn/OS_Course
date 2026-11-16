@@ -26,14 +26,14 @@ def analyze(data):
    probes.append(dict(live=live,attack=.2,**config,states=dict(collections.Counter(replay['events'])),ever_live=replay['ever_live'],final=replay['final']))
  gaps=[b['time_ms']-a['time_ms'] for a,b in zip(seq,seq[1:])]
  keys=[(x['session'],x['target'],x['template_version']) for x in seq]
- return {'purpose':data['label'],'rows':len(seq),'null_scores':sum(x['score'] is None for x in seq),'key_transitions':sum(a!=b for a,b in zip(keys,keys[1:])),'interval_ms':None if not gaps else {'min':min(gaps),'median':statistics.median(gaps),'max':max(gaps)},'high_runs':{str(t):longest_high(seq,t) for t in (.9,.95,.99)},'diagnostic_probes':probes}
+ return {'time_basis':data.get('time_basis','legacy-completion-relative;approximate-only'),'purpose':data['label'],'rows':len(seq),'null_scores':sum(x['score'] is None for x in seq),'key_transitions':sum(a!=b for a,b in zip(keys,keys[1:])),'interval_ms':None if not gaps else {'min':min(gaps),'median':statistics.median(gaps),'max':max(gaps)},'high_runs':{str(t):longest_high(seq,t) for t in (.9,.95,.99)},'diagnostic_probes':probes}
 def main():
  p=argparse.ArgumentParser();p.add_argument('--date',required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
  results=[]
  for f in (ROOT/'.local/private-data/m4-self-scores').glob('*.json'):
   data=json.loads(f.read_text(encoding='utf-8'))
   if data['date']==a.date:results.append(analyze(data))
- report={'captures':results,'threshold_selected':False,'limits':'Fixed diagnostic grid only; no ranking or activation. Captures use completion-relative timestamps, whereas Android policy uses process-start time. Replay is approximate, not exact platform parity or independent evaluation.'}
+ report={'captures':results,'threshold_selected':False,'limits':'Fixed diagnostic grid only; no ranking or activation. Per-capture time_basis is explicit. Legacy v1 uses completion time and is approximate. V2 uses policy start for normal rows and observed error time for MODEL_ERROR. Neither is an independent evaluation or proof of full platform parity.'}
  with a.output.open('x',encoding='utf-8') as f:json.dump(report,f,ensure_ascii=False,indent=2)
  print(json.dumps(report,ensure_ascii=False))
 if __name__=='__main__':main()

@@ -5,7 +5,11 @@ ROOT=Path(__file__).resolve().parents[2]
 
 def validate_capture(data):
  allowed={'schema','synthetic_only','participant','consent_reference','attempt','session','device','date','alignment','assets','stop_reason','label','rows'}
- if set(data)!=allowed or data['schema']!='m4-score-capture-v1':raise ValueError('unexpected capture schema')
+ if data.get('schema')=='m4-score-capture-v2':
+  allowed.add('time_basis')
+  if data.get('time_basis')!='policy-start-relative;model-error=error-observed-relative':raise ValueError('unsupported time basis')
+ elif data.get('schema')!='m4-score-capture-v1':raise ValueError('unexpected capture schema')
+ if set(data)!=allowed:raise ValueError('unexpected capture fields')
  purposes={
   ('self','live-self-unassigned-split'):'user-self-score-consent-20261114',
   ('participant-02','live-unknown-unassigned-split'):'participant-score-consent-20261114',
