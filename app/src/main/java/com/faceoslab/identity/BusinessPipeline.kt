@@ -54,7 +54,7 @@ class BusinessPipeline private constructor(context:Context, private val reposito
    val snapshot=repository.snapshot(contract)
    try{
     val decision=decisionPolicy.evaluate(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score,feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)})
-    val expired=configuration.policy!=null && wall()>=configuration.expiresAtMs
+    val expired=configuration.policy!=null && !EvidenceClock.configValid(wall(),configuration.expiresAtMs)
     if(expired)decisionPolicy.clear()
     val text=if(expired)"标定配置已过期，拒绝放行" else when(decision.status){
      DecisionPolicy.Status.UNCALIBRATED->"三模型已执行；${configuration.message}，暂不作判定"
@@ -85,8 +85,8 @@ class BusinessPipeline private constructor(context:Context, private val reposito
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
- fun isCurrent(result:Result)=monotonic()<result.validUntilMs && (configuration.policy==null || wall()<configuration.expiresAtMs) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
- fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token) && (!secureEnrollment || (configuration.policy!=null && wall()<configuration.expiresAtMs && secureKey?.let{secureGate.current(it)}==true))
+ fun isCurrent(result:Result)=monotonic()<result.validUntilMs && (configuration.policy==null || EvidenceClock.configValid(wall(),configuration.expiresAtMs)) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
+ fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token) && (!secureEnrollment || (configuration.policy!=null && EvidenceClock.configValid(wall(),configuration.expiresAtMs) && secureKey?.let{secureGate.current(it)}==true))
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
  fun reset(){secureGate.clear();secureKey=null;enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
  data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
@@ -104,7 +104,7 @@ class BusinessPipeline private constructor(context:Context, private val reposito
  }
  private fun persist(review:Review,nickname:String,replace:Boolean){
   enrollment.commit(review.token,review.version){templates->
-   if(secureEnrollment)check(configuration.policy!=null && wall()<configuration.expiresAtMs){"正式配置无效或过期"}
+   if(secureEnrollment)check(configuration.policy!=null && EvidenceClock.configValid(wall(),configuration.expiresAtMs)){"正式配置无效或过期"}
    repository.save(nickname,templates,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)
   }
  }

@@ -17,6 +17,10 @@ def validate_capture(data,allow_synthetic=False):
   for key in ('file_id','camera_session'):
    if not re.fullmatch(r'[a-f0-9-]{36}',data[key]):raise ValueError('invalid capture identifier')
  elif revision!=1:raise ValueError('unknown revision')
+ if 'capture_end_ms' in data or 'end_time_basis' in data:
+  allowed.update(('capture_end_ms','end_time_basis'))
+  if data.get('end_time_basis')!='capture-stop-relative' or type(data.get('capture_end_ms')) is not int or data['capture_end_ms']<0:raise ValueError('invalid capture stop time')
+  if any(r['time_ms']>data['capture_end_ms'] for r in data['rows']):raise ValueError('frame after capture stop')
  if set(data)!=allowed:raise ValueError('unexpected capture fields')
  purposes={
   ('self','live-self-unassigned-split'):'user-self-score-consent-20261114',

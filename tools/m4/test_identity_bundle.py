@@ -59,3 +59,12 @@ class IdentityBundleTest(unittest.TestCase):
     with self.assertRaises(ValueError):evaluate_bundle(bb,m,c,d,l)
    b['rules']['window_ms']=99999
    with self.assertRaises(ValueError):evaluate_bundle(b,m,c,d,l)
+
+ def test_rehashed_capture_and_config_cannot_replace_approved_model(self):
+  with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:
+   d=Path(directory);b,m,c,l=self.setup_files(d);capture=json.loads((d/'capture.json').read_bytes());config=json.loads(c)
+   capture['assets']['m4/edgeface_xxs.json']['onnx_sha256']='f'*64
+   config['binding']['edgeface_xxs_onnx']='f'*64
+   raw=json.dumps(capture).encode();(d/'capture.json').write_bytes(raw);b['entries'][0]['capture_sha256']=sha(raw)
+   config_raw=json.dumps(config).encode();b['config_sha256']=sha(config_raw);b['evaluation_freeze']['config_sha256']=sha(config_raw)
+   with self.assertRaisesRegex(ValueError,'approved model lock'):evaluate_bundle(b,m,config_raw,d,l)

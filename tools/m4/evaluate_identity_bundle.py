@@ -7,6 +7,9 @@ from replay_identity_capture import replay
 ROOT=Path(__file__).resolve().parents[2]
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def evaluate_bundle(bundle, manifest, raw_config, base, lock_sha):
+ lock_raw=(ROOT/'docs/models/model-lock.json').read_bytes()
+ if sha(lock_raw)!=lock_sha:raise ValueError('approved model-lock digest mismatch')
+ approved={x['id']:x for x in json.loads(lock_raw)['models']}
  config=json.loads(raw_config)
  frozen=bundle.get('evaluation_freeze')
  expected=dict(config_sha256=bundle['config_sha256'],rules=bundle['rules'],manifest_sha256=sha(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()))
@@ -47,6 +50,11 @@ def evaluate_bundle(bundle, manifest, raw_config, base, lock_sha):
   enrolled={r['participant'] for r in manifest['records'] if r['split']=='enrollment'}
   if (truth['label']=='known')!=(q['participant'] in enrolled):raise ValueError('truth/enrollment membership mismatch')
   if capture['synthetic_only'] is not manifest['synthetic_only']:raise ValueError('capture provenance mismatch')
+  required={'m3/spec.json':'scrfd_500m_kps','m4/edgeface_xxs.json':'edgeface_xxs','m4/minifas_v2.json':'minifas_v2'}
+  if set(capture['assets'])!=set(required):raise ValueError('unexpected active model set')
+  for path,model in required.items():
+   spec=capture['assets'][path];entry_lock=approved[model]
+   if spec.get('id')!=model or spec.get('weight_sha256')!=entry_lock['sha256'] or spec.get('onnx_sha256')!=entry_lock['converted_onnx_sha256']:raise ValueError('capture contradicts approved model lock: '+model)
   assets=sha(json.dumps(capture['assets'],sort_keys=True,separators=(',',':')).encode())
   result=replay(raw,raw_config,bundle['config_sha256'],mapping,truth,bundle['rules'],assets_sha256=assets,allow_synthetic=manifest['synthetic_only'])
   reports.append(dict(label=truth['label'],source_sha256=sha(raw),metrics=result['metrics']))

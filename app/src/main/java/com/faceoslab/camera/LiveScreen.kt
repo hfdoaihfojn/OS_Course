@@ -46,10 +46,11 @@ class LiveScreen:ComponentActivity(){
  private val scoreWriter=Executors.newSingleThreadExecutor()
  private lateinit var captureStatus:TextView
  private fun stopScoreCapture(reason:String){
+  val captureEndMs=(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0)
   val attempt=captureAttempt?:return;captureAttempt=null
   val rows=scoreCapture.stop();val purpose=capturePurpose;val candidateMap=business?.privateCandidateMap().orEmpty()
   captureStatus.text="采集已停止，正在保存分数…"
-  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason,purpose,cameraSession=session,candidateMap=candidateMap);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
+  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason,purpose,cameraSession=session,candidateMap=candidateMap,captureEndMs=captureEndMs);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
  }
 
  private var reviewing=false

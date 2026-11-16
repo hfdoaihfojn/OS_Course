@@ -49,5 +49,5 @@ def replay(raw_capture, raw_config, config_sha256, mapping, truth, rules, *, ass
    result=identity_verdict(source['candidates'],source['cosine'],source['gap'],c['identity_threshold'],c['margin'])
    if result=='accepted':accepted=mapping['candidates'][source['top_candidate']]
   decisions.append(dict(time_ms=p['time_ms'],session=p['session'],epoch=p['epoch'],frame_id=p['frame_id'],target=p['target'],template_version=p['template_version'],config_version=digest,state=result,accepted_identity=accepted,pad_valid=state=='live',calibrated=True))
- metrics=evaluate(decisions,truth.get('expected_template_id'),**rules)
+ metrics=evaluate(decisions,truth.get('expected_template_id'),capture_end_ms=capture.get('capture_end_ms'),stop_reason=capture['stop_reason'],**rules)
  return dict(metrics=metrics,synthetic_only=capture['synthetic_only'],capture_sha256=hashlib.sha256(raw_capture).hexdigest(),config_sha256=digest,assets_sha256=actual,formal_evaluation=False,production_activation=False,scope='Offline counterfactual replay only; synthetic candidate thresholds are not calibrated. Full manifest, split isolation, approved policy bindings and real evaluation remain required.')

@@ -26,6 +26,11 @@ def main():
  (out/'model-report.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m4-model-report.json'))
  raw=adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-test.json')
  (out/'synthetic-capture.json').write_bytes(raw)
+ mapping=adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-map-test.json')
+ (out/'synthetic-mapping.json').write_bytes(mapping)
+ parsed=json.loads(mapping);capture=json.loads(raw)
+ if parsed['camera_session']!=capture['camera_session'] or any(r['top_candidate'] is not None and r['top_candidate'] not in parsed['candidates'] for r in capture['rows']):raise RuntimeError('synthetic mapping mismatch')
+ if capture.get('capture_end_ms')!=500:raise RuntimeError('capture stop timestamp missing')
  from replay_pilot import sequence
  from calibration import replay_pad,evaluate
  data=json.loads(raw);seq=sequence(data,allow_synthetic=True);temporal=dict(samples=2,max_gap_ms=1000,window_ms=2000)
@@ -33,6 +38,6 @@ def main():
  counts=evaluate([dict(kind='pad',label='attack',score=None,sequence=seq)],.8,.1,.9,.2,temporal)
  (out/'cross-replay.json').write_text(json.dumps(dict(synthetic_only=True,replay=replay,counts=counts),indent=2),encoding='utf-8')
  if counts.get('pad/attack/live')!=1:raise RuntimeError('synthetic attack sequence miscounted')
- adb('shell','run-as','com.faceoslab','rm','files/m4-contract-test.json')
+ adb('shell','run-as','com.faceoslab','rm','files/m4-contract-test.json','files/m4-contract-map-test.json')
  print('Saved',out)
 if __name__=='__main__':main()

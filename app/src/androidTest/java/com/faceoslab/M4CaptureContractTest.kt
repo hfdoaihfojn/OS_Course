@@ -21,10 +21,11 @@ class M4CaptureContractTest {
   c.begin(t,ScoreCapture.Sample(1,10,3,1,8,"PENDING"));c.add(t,ScoreCapture.Sample(1,100,3,1,8,"MODEL_RESULT",.99,.8,null,1,"unconfigured",alias))
   c.add(t,ScoreCapture.Sample(2,200,3,1,8,"MODEL_RESULT",.99,.8,null,1,"unconfigured",alias))
   c.begin(t,ScoreCapture.Sample(3,300,3,1,8,"PENDING"));val rows=c.stop();assertEquals("CANCELLED_AT_STOP",rows.last().outcome)
-  val file=ScoreCaptureStore.save(context,attempt,rows,"USER_STOP",cameraSession=session,candidateMap=mapOf(alias to localId),syntheticOnly=true)
+  val file=ScoreCaptureStore.save(context,attempt,rows,"USER_STOP",cameraSession=session,candidateMap=mapOf(alias to localId),syntheticOnly=true,captureEndMs=500)
   try{
-   val data=org.json.JSONObject(file.readText());assertEquals(2,data.getInt("contract_revision"));assertEquals(session,data.getString("session"));assertEquals(attempt,data.getString("attempt"));assertNotEquals(attempt,data.getString("file_id"));assertTrue(data.getBoolean("synthetic_only"))
+   val data=org.json.JSONObject(file.readText());assertEquals(500L,data.getLong("capture_end_ms"));assertEquals(2,data.getInt("contract_revision"));assertEquals(session,data.getString("session"));assertEquals(attempt,data.getString("attempt"));assertNotEquals(attempt,data.getString("file_id"));assertTrue(data.getBoolean("synthetic_only"))
    java.io.File(context.filesDir,"m4-contract-test.json").writeText(data.toString())
+   java.io.File(context.filesDir,"m4-contract-map-test.json").writeText(java.io.File(context.filesDir,"m4-private-maps/${file.name}").readText())
   }finally{file.delete();java.io.File(context.filesDir,"m4-private-maps/${file.name}").delete()}
  }
 }

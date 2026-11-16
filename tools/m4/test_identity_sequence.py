@@ -29,3 +29,13 @@ class IdentitySequenceTest(unittest.TestCase):
   rows=[self.row(0),self.row(100)]
   for r in rows:r.update(state='unknown',accepted_identity=None)
   result=self.runseq(rows,None);self.assertTrue(result['stable_unknown_rejection']);self.assertFalse(result['stable_correct'])
+
+ def test_stop_time_independent_of_last_frame(self):
+  rows=[self.row(t) for t in (0,5000,9500)]
+  r=evaluate(rows,'self',window_ms=10000,stable_frames=2,stable_ms=100,max_gap_ms=6000,capture_end_ms=10020,stop_reason='USER_STOP')
+  self.assertTrue(r['window_complete']);self.assertEqual(500,r['unobserved_tail_ms']);self.assertFalse(r['continuous_correctness_proven'])
+  r=evaluate(rows,'self',window_ms=10000,stable_frames=2,stable_ms=100,max_gap_ms=6000,capture_end_ms=9500,stop_reason='PAGE_STOP')
+  self.assertTrue(r['truncated']);self.assertIn('early_capture_end',r['coverage_failures'])
+ def test_no_end_time_does_not_infer_completion(self):
+  r=evaluate([self.row(0),self.row(100)],'self',window_ms=100,stable_frames=2,stable_ms=100,max_gap_ms=100)
+  self.assertFalse(r['window_complete']);self.assertIn('stop_time_unrecorded',r['coverage_failures'])
