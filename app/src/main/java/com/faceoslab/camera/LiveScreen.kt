@@ -41,14 +41,25 @@ class LiveScreen:ComponentActivity(){
  private var businessText:String?=null
  private val scoreCapture=com.faceoslab.identity.ScoreCapture()
  private var captureAttempt:String?=null
+ private val captureDeadline=com.faceoslab.identity.CaptureDeadline()
+ private var captureTimeout:Runnable?=null
+ private fun armCaptureTimeout(attempt:String){
+  captureDeadline.arm(attempt,captureStart)
+  val task=object:Runnable { override fun run(){
+   val remaining=captureDeadline.remaining(attempt,SystemClock.elapsedRealtime())?:return
+   if(remaining==0L)stopScoreCapture("WINDOW_COMPLETE") else main.postDelayed(this,remaining)
+  }}
+  captureTimeout=task
+  main.postDelayed(task,15_000L)
+ }
  private var capturePurpose=com.faceoslab.identity.ScoreCapture.Purpose.SELF
  @Volatile private var captureStart=0L
  private val scoreWriter=Executors.newSingleThreadExecutor()
  private lateinit var captureStatus:TextView
  private fun stopScoreCapture(reason:String){
-  val captureEndMs=(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0)
   val attempt=captureAttempt?:return;captureAttempt=null
-  val rows=scoreCapture.stop();val purpose=capturePurpose;val candidateMap=business?.privateCandidateMap().orEmpty()
+  captureDeadline.cancel();captureTimeout?.let{main.removeCallbacks(it)};captureTimeout=null
+  val rows=scoreCapture.stop();val captureEndMs=(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0);val purpose=capturePurpose;val candidateMap=business?.privateCandidateMap().orEmpty()
   captureStatus.text="采集已停止，正在保存分数…"
   scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason,purpose,cameraSession=session,candidateMap=candidateMap,captureEndMs=captureEndMs);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
  }
@@ -71,8 +82,8 @@ class LiveScreen:ComponentActivity(){
      android.app.AlertDialog.Builder(this@LiveScreen).setTitle("选择本次已授权用途")
       .setItems(choices.map{it.title}.toTypedArray()){_,index->val selected=choices[index]
        android.app.AlertDialog.Builder(this@LiveScreen).setTitle(selected.title)
-        .setMessage("请核对当前对象与所选用途一致。只保存匿名分数和实验元数据，不保存图像或额外特征，不注册参与者模板。屏幕模式仅使用已准备的本人照片。最多300条，退出即停止；标签来自你的选择，不是模型判断。")
-        .setNegativeButton("取消",null).setPositiveButton("确认并开始"){_,_->if(active && ready && captureAttempt==null){val epoch=generation.get();captureStatus.text="正在清空旧PAD历史…";try{inference.execute{business?.reset();main.post{if(valid(epoch) && captureAttempt==null){capturePurpose=selected;captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();captureStatus.text="正在采集：${selected.title}（最多300条）"}}}}catch(_:java.util.concurrent.RejectedExecutionException){captureStatus.text="采集任务不可用，请重新打开"}}else captureStatus.text="模型未就绪或已有采集"}.show()
+        .setMessage("请核对当前对象与所选用途一致。只保存匿名分数和实验元数据，不保存图像或额外特征，不注册参与者模板。屏幕模式仅使用已准备的本人照片。15秒自动停止，最多300条，退出即提前停止并保留记录；标签来自你的选择，不是模型判断。")
+        .setNegativeButton("取消",null).setPositiveButton("确认并开始"){_,_->if(active && ready && captureAttempt==null){val epoch=generation.get();captureStatus.text="正在清空旧PAD历史…";try{inference.execute{business?.reset();main.post{if(valid(epoch) && captureAttempt==null){capturePurpose=selected;captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();armCaptureTimeout(checkNotNull(captureAttempt));captureStatus.text="正在采集：${selected.title}（15秒自动停止，最多300条）"}}}}catch(_:java.util.concurrent.RejectedExecutionException){captureStatus.text="采集任务不可用，请重新打开"}}else captureStatus.text="模型未就绪或已有采集"}.show()
       }.setNegativeButton("取消",null).show()
     }
    }})

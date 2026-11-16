@@ -1,0 +1,28 @@
+{
+  "schema": "m4-collection-plan-v1",
+  "approved_date": "2026-11-16",
+  "approval": "user: 同意推荐方案，分批执行",
+  "rules": {
+    "window_ms": 15000,
+    "stable_frames": 3,
+    "stable_ms": 1000,
+    "max_gap_ms": 1500
+  },
+  "attempts_per_class": {
+    "development": 5,
+    "calibration": 10,
+    "independent_test": 30
+  },
+  "classes": [
+    "registered_self_live",
+    "consenting_unknown_live",
+    "self_static_screen"
+  ],
+  "preserve_all_attempts": true,
+  "automatic_retry": false,
+  "source_groups_must_not_cross_splits": true,
+  "actual_assignments_frozen": false,
+  "formal_threshold_activation": false,
+  "secure_enrollment_ui": false,
+  "late_records": "Retain raw records; current evaluator rejects out-of-window input. No silent cropping or successful evaluation for rejected attempts."
+}

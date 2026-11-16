@@ -39,3 +39,18 @@ class IdentitySequenceTest(unittest.TestCase):
  def test_no_end_time_does_not_infer_completion(self):
   r=evaluate([self.row(0),self.row(100)],'self',window_ms=100,stable_frames=2,stable_ms=100,max_gap_ms=100)
   self.assertFalse(r['window_complete']);self.assertIn('stop_time_unrecorded',r['coverage_failures'])
+
+ def test_approved_fifteen_second_plan(self):
+  import json
+  from pathlib import Path
+  plan=json.loads((Path(__file__).resolve().parents[2]/'docs/models/m4-collection-plan.json').read_text(encoding='utf-8'))
+  rules=plan['rules']
+  rows=[self.row(t) for t in range(0,15001,500)]
+  result=evaluate(rows,'self',capture_end_ms=15020,stop_reason='WINDOW_COMPLETE',**rules)
+  self.assertTrue(result['window_complete']);self.assertEqual(1000,result['time_to_stable_correct_ms'])
+  self.assertFalse(result['continuous_correctness_proven'])
+  rows[0]['accepted_identity']='other'
+  self.assertTrue(evaluate(rows,'self',capture_end_ms=15020,**rules)['ever_wrong_accept'])
+  early=evaluate(rows[:3],'self',capture_end_ms=1000,stop_reason='PAGE_STOP',**rules)
+  self.assertTrue(early['truncated']);self.assertTrue(early['ever_wrong_accept'])
+  with self.assertRaises(ValueError):evaluate(rows+[self.row(15001)],'self',capture_end_ms=15020,**rules)
