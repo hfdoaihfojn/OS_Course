@@ -3,6 +3,7 @@ No inference of identity from scores; never export the private mapping in report
 """
 def top_correct(capture, row, mapping, truth):
  if capture.get('contract_revision') != 2: raise ValueError('revision 2 required')
+ if row not in capture.get('rows',[]): raise ValueError('row not in capture')
  session=capture['camera_session']
  if mapping.get('schema')!='m4-candidate-map-v1' or mapping.get('camera_session')!=session: raise ValueError('mapping session mismatch')
  if truth.get('camera_session')!=session or truth.get('attempt')!=capture['attempt']: raise ValueError('truth attempt mismatch')
