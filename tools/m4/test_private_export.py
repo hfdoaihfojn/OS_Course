@@ -14,6 +14,14 @@ class PrivateExportTest(unittest.TestCase):
   d['rows'][0].update(config_version='unconfigured',top_candidate=None,outcome='CANCELLED_STALE_RESULT');validate_capture(d)
   d['session']=d['attempt']
   with self.assertRaises(ValueError):validate_capture(d)
+ def test_window_complete_requires_elapsed_deadline(self):
+  d=self.data();d.update(schema='m4-score-capture-v2',time_basis='policy-start-relative;model-error=error-observed-relative',contract_revision=2,file_id='00000000-0000-0000-0000-000000000002',camera_session=d['session'],pad_history='reset-before-arm',denominator='admitted-frames;busy-callbacks-not-samples',stop_reason='WINDOW_COMPLETE',capture_end_ms=15020,end_time_basis='capture-stop-relative')
+  d['rows'][0].update(config_version='unconfigured',top_candidate=None)
+  validate_capture(d)
+  d['capture_end_ms']=14999
+  with self.assertRaises(ValueError):validate_capture(d)
+  d['capture_end_ms']=15020;d['stop_reason']='invented'
+  with self.assertRaises(ValueError):validate_capture(d)
  def test_only_expected_fields(self):self.assertEqual(1,len(validate_capture(self.data())['rows']))
  def test_features_prohibited(self):
   d=self.data();d['rows'][0]['embedding']=[0]*512

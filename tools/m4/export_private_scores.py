@@ -30,7 +30,8 @@ def validate_capture(data,allow_synthetic=False):
  if data['synthetic_only'] is not False and not (allow_synthetic and data['synthetic_only'] is True):raise ValueError('unsupported capture purpose')
  if not isinstance(data['rows'],list) or len(data['rows'])>300:raise ValueError('capture too large')
  if not re.fullmatch(r'[a-f0-9-]{36}',data['attempt']) or data['session']!=(data['camera_session'] if revision==2 else data['attempt']):raise ValueError('invalid session')
- if data['stop_reason'] not in ('USER_STOP','PAGE_STOP','LIMIT','DELETE'):raise ValueError('invalid stop reason')
+ if data['stop_reason'] not in ('USER_STOP','PAGE_STOP','LIMIT','DELETE','WINDOW_COMPLETE'):raise ValueError('invalid stop reason')
+ if data['stop_reason']=='WINDOW_COMPLETE' and (revision!=2 or data.get('capture_end_ms',-1)<15000):raise ValueError('window completion requires revision 2 and actual elapsed deadline')
  seen=set();last=-1
  fields={'frame_id','time_ms','epoch','target','template_version','outcome','pad','cosine','gap','candidates'}
  import math
