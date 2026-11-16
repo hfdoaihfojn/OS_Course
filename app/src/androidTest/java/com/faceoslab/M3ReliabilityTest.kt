@@ -16,13 +16,13 @@ class M3ReliabilityTest {
  private val events get()=sessions.getOrPut(selected){CopyOnWriteArrayList()}
  private lateinit var scenario:androidx.test.core.app.ActivityScenario<LiveScreen>
  private fun await(predicate:()->Boolean){val end=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);while(!predicate() && System.nanoTime()<end)Thread.sleep(20);assertTrue("Timed out; events=$events",predicate())}
- private fun launch():LiveScreen {
+ private fun launch(onEvent:((String,Long,String)->Unit)?=null):LiveScreen {
   val power=inst.targetContext.getSystemService(android.os.PowerManager::class.java)
   val keyguard=inst.targetContext.getSystemService(android.app.KeyguardManager::class.java)
   assertTrue("Device must be awake and unlocked",power.isInteractive && !keyguard.isKeyguardLocked)
   // Foreground setup is explicit; it does not establish cold/background launch reliability.
   android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("am start -W -n com.faceoslab/.MainActivity")).use{it.readBytes()}
-  M3TestHooks.suppressCamera=true;M3TestHooks.event={session,id,name->sessions.getOrPut(session){CopyOnWriteArrayList()}.add(id to name)}
+  M3TestHooks.suppressCamera=true;M3TestHooks.event={session,id,name->sessions.getOrPut(session){CopyOnWriteArrayList()}.add(id to name);onEvent?.invoke(session,id,name)}
   scenario=androidx.test.core.app.ActivityScenario.launch(Intent(inst.targetContext,LiveScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   lateinit var activity:LiveScreen
   scenario.onActivity{activity=it;selected=it.sessionForTest();it.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
@@ -53,9 +53,11 @@ class M3ReliabilityTest {
  @Test fun destroyDuringInitializationClosesLateModelWithoutBinding(){val entered=CountDownLatch(1);val release=CountDownLatch(1);M3TestHooks.beforeModel={entered.countDown();check(release.await(15,TimeUnit.SECONDS))};val a=launch();try{assertTrue(entered.await(10,TimeUnit.SECONDS));scenario.close();release.countDown();await{events.any{it.second=="MODEL_CLOSED"}};assertFalse(events.any{it.second=="CAMERA_BOUND"})}finally{release.countDown();M3TestHooks.reset()}}
  @Test fun stopDuringInitializationDoesNotBind(){
   val entered=CountDownLatch(1);val release=CountDownLatch(1)
-  M3TestHooks.beforeModel={entered.countDown();check(release.await(15,TimeUnit.SECONDS))}
-  val a=launch()
-  try {assertTrue(entered.await(10,TimeUnit.SECONDS));scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);await{events.any{it.second=="STOP"}};release.countDown();await{events.any{it.second=="MODEL_READY"}};inst.waitForIdleSync();assertFalse(events.any{it.second=="BIND_ELIGIBLE"});assertFalse(events.any{it.second=="CAMERA_BOUND"});scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);await{events.any{it.second=="BIND_ELIGIBLE"}}}
+  val stopped=java.util.concurrent.atomic.AtomicBoolean(false)
+  M3TestHooks.beforeModel={entered.countDown();check(release.await(60,TimeUnit.SECONDS)){"test model gate timed out before STOP"};check(stopped.get()){"test gate released without STOP"}}
+  // Release at the observed lifecycle event, not after ActivityScenario's blocking transition returns.
+  val a=launch{session,_,name->if(session==selected && name=="STOP"){stopped.set(true);release.countDown()}}
+  try {assertTrue(entered.await(10,TimeUnit.SECONDS));scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);assertTrue(stopped.get());await{events.any{it.second=="MODEL_READY"}};inst.waitForIdleSync();assertFalse(events.any{it.second.startsWith("MODEL_FAILED_")});assertFalse(events.any{it.second=="BIND_ELIGIBLE"});assertFalse(events.any{it.second=="CAMERA_BOUND"});scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);await{events.any{it.second=="BIND_ELIGIBLE"}}}
   finally{release.countDown();finish(a)}
  }
  @Test fun runFailureReleasesFrameAndBusy(){M3TestHooks.beforeRun={throw IllegalStateException("injected")};checkFrameFailure("FAILED_RUN")}
