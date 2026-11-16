@@ -1,0 +1,36 @@
+"""Bound offline decision replay. Never an activation command or real-world acceptance claim."""
+import json,hashlib
+from replay_pilot import sequence
+from calibration import replay_pad
+from anonymous_identity import top_correct
+from identity_sequence import evaluate
+
+def replay(raw_capture, raw_config, config_sha256, mapping, truth, rules, *, assets_sha256, allow_synthetic=False):
+ digest=hashlib.sha256(raw_config).hexdigest()
+ if digest!=config_sha256:raise ValueError('frozen configuration digest mismatch')
+ capture=json.loads(raw_capture);config=json.loads(raw_config)
+ seq=sequence(capture,allow_synthetic=allow_synthetic)
+ if capture.get('contract_revision')!=2:raise ValueError('revision 2 required')
+ if config.get('synthetic_only') is not capture['synthetic_only']:raise ValueError('synthetic provenance mismatch')
+ actual=hashlib.sha256(json.dumps(capture['assets'],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+ if actual!=assets_sha256 or config.get('capture_assets_sha256')!=actual:raise ValueError('frozen model assets mismatch')
+ if config.get('alignment')!=capture['alignment']:raise ValueError('alignment mismatch')
+ if truth.get('camera_session')!=capture['camera_session'] or truth.get('attempt')!=capture['attempt']:raise ValueError('truth binding mismatch')
+ if mapping.get('camera_session')!=capture['camera_session'] or mapping.get('schema')!='m4-candidate-map-v1':raise ValueError('mapping mismatch')
+ if truth.get('label') not in ('known','unknown') or (truth['label']=='known' and not truth.get('expected_template_id')) or (truth['label']=='unknown' and truth.get('expected_template_id') is not None):raise ValueError('explicit anonymous truth required')
+ c=config['candidate'];t=config['temporal']
+ if not (-1<=c['identity_threshold']<=1 and 0<c['margin']<=2 and 0<=c['attack']<c['live']<=1):raise ValueError('invalid thresholds')
+ if type(t['samples']) is not int or t['samples']<2 or not 0<t['max_gap_ms']<=t['window_ms']:raise ValueError('invalid temporal rules')
+ pad=replay_pad(seq,t,c['live'],c['attack'])
+ decisions=[]
+ for source,p,state in zip(capture['rows'],seq,pad['events']):
+  result='no_decision';accepted=None
+  if source['cosine'] is not None:top_correct(capture,source,mapping,truth)
+  if state=='attack':result='rejected'
+  elif state=='live' and source['cosine'] is not None:
+   margin_ok=(source['candidates']==1 and source['gap'] is None) or (source['gap'] is not None and source['gap']>=c['margin'])
+   if source['cosine']>=c['identity_threshold'] and margin_ok:result='accepted';accepted=mapping['candidates'][source['top_candidate']]
+   else:result='rejected'
+  decisions.append(dict(time_ms=p['time_ms'],session=p['session'],epoch=p['epoch'],frame_id=p['frame_id'],target=p['target'],template_version=p['template_version'],config_version=digest,state=result,accepted_identity=accepted,pad_valid=state=='live',calibrated=True))
+ metrics=evaluate(decisions,truth.get('expected_template_id'),**rules)
+ return dict(metrics=metrics,synthetic_only=capture['synthetic_only'],capture_sha256=hashlib.sha256(raw_capture).hexdigest(),config_sha256=digest,assets_sha256=actual,formal_evaluation=False,production_activation=False,scope='Offline counterfactual replay only; synthetic candidate thresholds are not calibrated. Full manifest, split isolation, approved policy bindings and real evaluation remain required.')
