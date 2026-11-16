@@ -33,7 +33,7 @@ def replay_pad(sequence,temporal,live,attack):
   if last is not None:_require(time>last, 'nonmonotonic PAD samples')
   frame_key=(frame['session'],frame.get('epoch'),frame['frame_id']);_require(frame_key not in seen, 'duplicate supporting frame');seen.add(frame_key)
   newkey=(frame['session'],frame.get('epoch'),frame['target'],frame.get('template_version'),frame.get('config_version'))
-  if key!=newkey or last is not None and time-last>temporal['max_gap_ms']:history=[]
+  if key!=newkey or last is not None and time-last>min(1500,temporal['max_gap_ms']):history=[]
   key=newkey;last=time;score=frame.get('score')
   if score is not None:_require(math.isfinite(score) and 0<=score<=1, 'invalid calibration input')
   state='live' if score is not None and score>=live else 'attack' if score is not None and score<=attack else 'no_decision'

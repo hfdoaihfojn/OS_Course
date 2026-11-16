@@ -7,6 +7,9 @@ class CalibrationTest(unittest.TestCase):
   self.assertFalse(replay_pad(frames,t,.9,.2)['ever_live'])
   frames.append(dict(session='camera',epoch=2,target=1,frame_id=1,time_ms=300,score=.99))
   self.assertTrue(replay_pad(frames,t,.9,.2)['ever_live'])
+ def test_android_stream_gap_cap(self):
+  seq=[dict(time_ms=t,session='s',epoch=1,target=1,template_version=1,config_version='c',frame_id=i,score=.99) for i,t in enumerate((0,2000))]
+  self.assertFalse(replay_pad(seq,dict(samples=2,max_gap_ms=3000,window_ms=6000),.9,.2)['ever_live'])
  def data(self):
   rows=[]
   for i,(kind,label,score) in enumerate([('identity','known',.9),('identity','unknown',.2),('pad','live',.9),('pad','attack',.1)]):

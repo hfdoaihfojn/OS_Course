@@ -19,3 +19,14 @@ class ReplayIdentityTest(unittest.TestCase):
    elif mode==1:assets='bad'
    else:args[4]['attempt']='wrong'
    with self.assertRaises(ValueError):replay(*args,assets_sha256=assets,allow_synthetic=True)
+
+ def test_empty_library_and_ambiguity_keep_android_classification(self):
+  for mode,expected in [('empty','unknown'),('gap','uncertain'),('low','unknown')]:
+   args,assets=self.fixture();capture=json.loads(args[0])
+   for row in capture['rows'][:2]:
+    if mode=='empty':row.update(cosine=None,top_candidate=None,candidates=0,gap=None)
+    elif mode=='gap':row.update(candidates=2,gap=.01)
+    else:row.update(cosine=.1)
+   args[0]=json.dumps(capture).encode()
+   report=replay(*args,assets_sha256=assets,allow_synthetic=True)
+   self.assertEqual(1,report['metrics']['detailed_frame_counts'][expected])

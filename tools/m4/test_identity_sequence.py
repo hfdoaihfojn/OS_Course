@@ -21,3 +21,11 @@ class IdentitySequenceTest(unittest.TestCase):
  def test_outside_window_or_duplicate_rejected(self):
   for rows in ([self.row(1001)],[self.row(0),self.row(0)]):
    with self.assertRaises(ValueError):self.runseq(rows)
+
+ def test_short_capture_cannot_claim_complete_window(self):
+  r=evaluate([self.row(0),self.row(100)],'self',window_ms=10000,stable_frames=2,stable_ms=100,max_gap_ms=250)
+  self.assertTrue(r['stable_correct']);self.assertFalse(r['window_complete']);self.assertTrue(r['truncated']);self.assertFalse(r['stable_correct_entire_window'])
+ def test_unknown_rejection_has_own_metric(self):
+  rows=[self.row(0),self.row(100)]
+  for r in rows:r.update(state='unknown',accepted_identity=None)
+  result=self.runseq(rows,None);self.assertTrue(result['stable_unknown_rejection']);self.assertFalse(result['stable_correct'])

@@ -20,12 +20,12 @@ class IdentityBundleTest(unittest.TestCase):
   entry=dict(id='query')
   for kind,data in [('capture',raw),('mapping',json.dumps(mapping).encode()),('truth',json.dumps(truth).encode())]:
    name=kind+'.json';(d/name).write_bytes(data);entry[kind]=name;entry[kind+'_sha256']=sha(data)
-  bundle=dict(config_sha256=sha(cfg),manifest_sha256=sha((d/'manifest.json').read_bytes()),rules=dict(window_ms=1000,stable_frames=2,stable_ms=100,max_gap_ms=1000),entries=[entry]);(d/'bundle.json').write_text(json.dumps(bundle))
+  bundle=dict(config_sha256=sha(cfg),manifest_sha256=sha((d/'manifest.json').read_bytes()),rules=dict(window_ms=1000,stable_frames=2,stable_ms=100,max_gap_ms=1000),entries=[entry]);bundle['evaluation_freeze']=dict(config_sha256=bundle['config_sha256'],rules=bundle['rules'].copy(),manifest_sha256=sha(json.dumps(manifest,sort_keys=True,separators=(',',':')).encode()));(d/'bundle.json').write_text(json.dumps(bundle))
   return bundle,manifest,cfg,lock
  def test_actual_freeze_to_cli_report_and_no_overwrite(self):
   with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:
    d=Path(directory);b,m,c,l=self.setup_files(d)
-   cmd=[sys.executable,str(ROOT/'tools/m4/evaluate_identity_bundle.py'),str(d/'bundle.json'),'--manifest',str(d/'manifest.json'),'--config',str(d/'config.json'),'--output',str(d/'report.json')]
+   cmd=[sys.executable,str(ROOT/'tools/m4/evaluate_identity_bundle.py'),str(d/'bundle.json'),'--manifest',str(d/'manifest.json'),'--config',str(d/'config.json'),'--output',str(d/'report.json'),'--freeze-sha256',sha(json.dumps(b['evaluation_freeze'],sort_keys=True,separators=(',',':')).encode())]
    result=subprocess.run(cmd,capture_output=True);self.assertEqual(0,result.returncode,result.stderr)
    raw=(d/'report.json').read_bytes();out=json.loads(raw);self.assertEqual(1,out['attempts']);self.assertFalse(out['formal_acceptance']);self.assertFalse(out['production_activation']);self.assertNotIn('synthetic-id',raw.decode())
    self.assertNotEqual(0,subprocess.run(cmd,capture_output=True).returncode);self.assertEqual(raw,(d/'report.json').read_bytes())
@@ -41,4 +41,21 @@ class IdentityBundleTest(unittest.TestCase):
    b2=copy.deepcopy(b);b2['entries']=[]
    with self.assertRaises(ValueError):evaluate_bundle(b2,m,c,d,l)
    (d/'truth.json').write_text('{}')
+   with self.assertRaises(ValueError):evaluate_bundle(b,m,c,d,l)
+
+ def test_metadata_and_screen_rejected_after_refreezing_manifest(self):
+  with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:
+   d=Path(directory);b,m,c,l=self.setup_files(d)
+   for field in ('device','date','contract','medium'):
+    mm=copy.deepcopy(m);mm['records'][1][field]='wrong';bb=copy.deepcopy(b);bb['evaluation_freeze']['manifest_sha256']=sha(json.dumps(mm,sort_keys=True,separators=(',',':')).encode())
+    with self.assertRaises(ValueError):evaluate_bundle(bb,mm,c,d,l)
+   capture=json.loads((d/'capture.json').read_bytes());capture.update(label='screen-static-self-unassigned-split',consent_reference='user-screen-photo-consent-20261114');raw=json.dumps(capture).encode();(d/'capture.json').write_bytes(raw);b['entries'][0]['capture_sha256']=sha(raw);m['records'][1]['consent_reference']=capture['consent_reference'];b['evaluation_freeze']['manifest_sha256']=sha(json.dumps(m,sort_keys=True,separators=(',',':')).encode())
+   with self.assertRaises(ValueError):evaluate_bundle(b,m,c,d,l)
+ def test_paths_and_rules_rejected(self):
+  with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:
+   d=Path(directory);b,m,c,l=self.setup_files(d)
+   for path in ('../secret.json',str(d.resolve()/'capture.json')):
+    bb=copy.deepcopy(b);bb['entries'][0]['capture']=path
+    with self.assertRaises(ValueError):evaluate_bundle(bb,m,c,d,l)
+   b['rules']['window_ms']=99999
    with self.assertRaises(ValueError):evaluate_bundle(b,m,c,d,l)

@@ -36,11 +36,13 @@ def replay(raw_capture, raw_config, config_sha256, mapping, truth, rules, *, ass
  for source,p,state in zip(capture['rows'],seq,pad['events']):
   result='no_decision';accepted=None
   if source['cosine'] is not None:top_correct(capture,source,mapping,truth)
-  if state=='attack':result='rejected'
+  if source['outcome']!='MODEL_RESULT':result=source['outcome'].lower()
+  elif state=='attack':result='attack'
+  elif state=='live' and source['candidates']==0:result='unknown'
   elif state=='live' and source['cosine'] is not None:
    margin_ok=(source['candidates']==1 and source['gap'] is None) or (source['gap'] is not None and source['gap']>=c['margin'])
    if source['cosine']>=c['identity_threshold'] and margin_ok:result='accepted';accepted=mapping['candidates'][source['top_candidate']]
-   else:result='rejected'
+   else:result='uncertain' if source['cosine']>=c['identity_threshold'] else 'unknown'
   decisions.append(dict(time_ms=p['time_ms'],session=p['session'],epoch=p['epoch'],frame_id=p['frame_id'],target=p['target'],template_version=p['template_version'],config_version=digest,state=result,accepted_identity=accepted,pad_valid=state=='live',calibrated=True))
  metrics=evaluate(decisions,truth.get('expected_template_id'),**rules)
  return dict(metrics=metrics,synthetic_only=capture['synthetic_only'],capture_sha256=hashlib.sha256(raw_capture).hexdigest(),config_sha256=digest,assets_sha256=actual,formal_evaluation=False,production_activation=False,scope='Offline counterfactual replay only; synthetic candidate thresholds are not calibrated. Full manifest, split isolation, approved policy bindings and real evaluation remain required.')

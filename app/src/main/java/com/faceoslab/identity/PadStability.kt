@@ -12,7 +12,7 @@ class PadStability(private val policy:Policy?) {
  fun update(current:Key,timeMs:Long,liveProbability:Double?):State {
   require(timeMs>=0)
   val p=policy?:return State.INSUFFICIENT
-  if(key!=current || last?.let{timeMs<=it || timeMs-it>p.maxGapMs}==true){history.clear()}
+  if(key!=current || last?.let{timeMs<=it || timeMs-it>minOf(1500L,p.maxGapMs)}==true){history.clear()}
   key=current;last=timeMs
   if(liveProbability==null || !liveProbability.isFinite() || liveProbability !in 0.0..1.0){history.clear();return State.INSUFFICIENT}
   val next=when{liveProbability>=p.live->State.LIVE_TENDENCY;liveProbability<=p.attack->State.ATTACK_SUSPECTED;else->State.INSUFFICIENT}

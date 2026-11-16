@@ -19,6 +19,7 @@ def audit(data,lock_sha):
   if r['split']=='enrollment' and (r['purpose']!='identity' or r['label']!='enrolled'):errors.append(f'row {n}: invalid enrollment record')
   try:datetime.date.fromisoformat(r['date'])
   except ValueError:errors.append(f'row {n}: invalid date')
+  if r['purpose']=='identity' and r['medium']!='live':errors.append(f'row {n}: identity evaluation requires live presentation')
   if r['label']=='attack' and r['medium'] not in {'print','screen_static','screen_video'}:errors.append(f'row {n}: attack medium missing')
   if r['label'] in {'enrolled','unknown','bona_fide'} and r['medium']!='live':errors.append(f'row {n}: live label has non-live medium')
   for kind in ['session','source_group','attempt']:
