@@ -34,7 +34,7 @@ def replay(raw_capture, raw_config, config_sha256, mapping, truth, rules, *, ass
  pad=replay_pad(seq,t,c['live'],c['attack'])
  decisions=[]
  for source,p,state in zip(capture['rows'],seq,pad['events']):
-  result='no_decision';accepted=None
+  result='insufficient';accepted=None
   if source['cosine'] is not None:top_correct(capture,source,mapping,truth)
   if source['outcome']!='MODEL_RESULT':result=source['outcome'].lower()
   elif state=='attack':result='attack'
