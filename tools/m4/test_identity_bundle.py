@@ -29,6 +29,10 @@ class IdentityBundleTest(unittest.TestCase):
    result=subprocess.run(cmd,capture_output=True);self.assertEqual(0,result.returncode,result.stderr)
    raw=(d/'report.json').read_bytes();out=json.loads(raw);self.assertEqual(1,out['attempts']);self.assertFalse(out['formal_acceptance']);self.assertFalse(out['production_activation']);self.assertNotIn('synthetic-id',raw.decode())
    self.assertNotEqual(0,subprocess.run(cmd,capture_output=True).returncode);self.assertEqual(raw,(d/'report.json').read_bytes())
+ def test_duplicate_presentation_is_not_two_independent_attempts(self):
+  with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:
+   d=Path(directory);b,m,c,l=self.setup_files(d);m['records'].append(dict(m['records'][1],id='duplicate'))
+   with self.assertRaises(ValueError):evaluate_bundle(b,m,c,d,l)
  def test_overlap_missing_attempt_and_wrong_source_fail(self):
   with tempfile.TemporaryDirectory(dir=ROOT/'.local') as directory:
    d=Path(directory);b,m,c,l=self.setup_files(d)

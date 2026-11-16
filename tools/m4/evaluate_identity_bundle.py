@@ -15,6 +15,7 @@ def evaluate_bundle(bundle, manifest, raw_config, base, lock_sha):
  if config.get('synthetic_only') is not manifest['synthetic_only']:raise ValueError('provenance mismatch')
  queries=[r for r in manifest['records'] if r['purpose']=='identity' and r['split']=='test']
  if not queries:raise ValueError('no independent identity attempts')
+ if len({q['attempt'] for q in queries})!=len(queries):raise ValueError('duplicate presentation in identity denominator')
  if set(group_hashes(queries)) & set(config['selection_groups']):raise ValueError('selection/test group overlap')
  entries=bundle['entries']
  if len({e['id'] for e in entries})!=len(entries) or {e['id'] for e in entries}!={r['id'] for r in queries}:raise ValueError('missing/duplicate/extra attempts')
