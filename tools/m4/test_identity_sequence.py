@@ -1,0 +1,23 @@
+import unittest
+from identity_sequence import evaluate
+class IdentitySequenceTest(unittest.TestCase):
+ def row(self,t,identity='self',**extra):
+  return dict(time_ms=t,state='accepted',session='s',epoch=1,frame_id=t,target=1,template_version=1,config_version='synthetic-config',accepted_identity=identity,calibrated=True,pad_valid=True,**extra)
+ def runseq(self,rows,truth='self'):return evaluate(rows,truth,window_ms=1000,stable_frames=2,stable_ms=100,max_gap_ms=250)
+ def test_wrong_not_erased_by_stable_correct(self):
+  r=self.runseq([self.row(0,'other'),self.row(100),self.row(200)])
+  self.assertTrue(r['ever_wrong_accept']);self.assertTrue(r['stable_correct']);self.assertEqual(200,r['time_to_stable_correct_ms']);self.assertEqual('wrong_accept',r['first_decision']['outcome'])
+ def test_unknown_and_no_decision(self):
+  self.assertTrue(self.runseq([self.row(0)],None)['ever_wrong_accept'])
+  f=self.row(0);f.update(state='no_decision',accepted_identity=None)
+  r=self.runseq([f]);self.assertFalse(r['ever_wrong_accept']);self.assertFalse(r['stable_correct']);self.assertIsNone(r['first_decision'])
+ def test_generation_and_invalid_decision(self):
+  a=self.row(0);b=self.row(100);b['epoch']=2;self.assertFalse(self.runseq([a,b])['stable_correct'])
+  for key,value in [('calibrated',False),('pad_valid',False),('config_version','unconfigured')]:
+   bad=self.row(0);bad[key]=value
+   with self.assertRaises(ValueError):self.runseq([bad])
+ def test_gap_breaks_stability(self):
+  self.assertFalse(self.runseq([self.row(0),self.row(500)])["stable_correct"])
+ def test_outside_window_or_duplicate_rejected(self):
+  for rows in ([self.row(1001)],[self.row(0),self.row(0)]):
+   with self.assertRaises(ValueError):self.runseq(rows)
