@@ -38,7 +38,14 @@ def evaluate_bundle(bundle, manifest, raw_config, base, lock_sha):
   for field,source in [('device','device'),('date','date'),('contract','alignment')]:
    if q[field]!=capture[source]:raise ValueError('capture metadata mismatch: '+field)
   if q['medium']!='live' or capture['label'] not in ('live-self-unassigned-split','live-unknown-unassigned-split'):raise ValueError('identity query requires live presentation')
-  if truth['label']!={'enrolled':'known','unknown':'unknown'}.get(q['label']):raise ValueError('truth/manifest label mismatch')
+  expected_label={'enrolled':'known','unknown':'unknown'}.get(q['label'])
+  if expected_label is not None:
+   if truth['label']!=expected_label:raise ValueError('truth/manifest label mismatch')
+  else:
+   if q['label'] not in ('no_face','quality_reject','error') or not truth.get('ground_truth_reference'):raise ValueError('no-result requires explicit truth reference')
+   if any(row['cosine'] is not None for row in capture['rows']):raise ValueError('no-result manifest contains identity scores')
+  enrolled={r['participant'] for r in manifest['records'] if r['split']=='enrollment'}
+  if (truth['label']=='known')!=(q['participant'] in enrolled):raise ValueError('truth/enrollment membership mismatch')
   if capture['synthetic_only'] is not manifest['synthetic_only']:raise ValueError('capture provenance mismatch')
   assets=sha(json.dumps(capture['assets'],sort_keys=True,separators=(',',':')).encode())
   result=replay(raw,raw_config,bundle['config_sha256'],mapping,truth,bundle['rules'],assets_sha256=assets,allow_synthetic=manifest['synthetic_only'])

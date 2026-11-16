@@ -5,6 +5,13 @@ from calibration import replay_pad
 from anonymous_identity import top_correct
 from identity_sequence import evaluate
 
+def identity_verdict(candidates, cosine, gap, threshold, margin):
+ if candidates==0:return 'unknown'
+ if cosine is None:return 'no_result'
+ if cosine<threshold:return 'unknown'
+ separated=(candidates==1 and gap is None) or (gap is not None and gap>0 and gap>=margin)
+ return 'accepted' if separated else 'uncertain'
+
 def capture_binding(capture):
  b=dict(alignment=capture['alignment'],matcher='max-template-cosine-l2-512-v1',pad='minifas-v2-context2.7-softmax1-window-v1',preprocessing='m2-edge-rgb-normalized-pad-bgr-v1',detector_postprocess='scrfd640-letterbox-raw-nms-v1')
  for path,model in [('m3/spec.json','scrfd_500m_kps'),('m4/edgeface_xxs.json','edgeface_xxs'),('m4/minifas_v2.json','minifas_v2')]:
@@ -38,11 +45,9 @@ def replay(raw_capture, raw_config, config_sha256, mapping, truth, rules, *, ass
   if source['cosine'] is not None:top_correct(capture,source,mapping,truth)
   if source['outcome']!='MODEL_RESULT':result=source['outcome'].lower()
   elif state=='attack':result='attack'
-  elif state=='live' and source['candidates']==0:result='unknown'
-  elif state=='live' and source['cosine'] is not None:
-   margin_ok=(source['candidates']==1 and source['gap'] is None) or (source['gap'] is not None and source['gap']>=c['margin'])
-   if source['cosine']>=c['identity_threshold'] and margin_ok:result='accepted';accepted=mapping['candidates'][source['top_candidate']]
-   else:result='uncertain' if source['cosine']>=c['identity_threshold'] else 'unknown'
+  elif state=='live':
+   result=identity_verdict(source['candidates'],source['cosine'],source['gap'],c['identity_threshold'],c['margin'])
+   if result=='accepted':accepted=mapping['candidates'][source['top_candidate']]
   decisions.append(dict(time_ms=p['time_ms'],session=p['session'],epoch=p['epoch'],frame_id=p['frame_id'],target=p['target'],template_version=p['template_version'],config_version=digest,state=result,accepted_identity=accepted,pad_valid=state=='live',calibrated=True))
  metrics=evaluate(decisions,truth.get('expected_template_id'),**rules)
  return dict(metrics=metrics,synthetic_only=capture['synthetic_only'],capture_sha256=hashlib.sha256(raw_capture).hexdigest(),config_sha256=digest,assets_sha256=actual,formal_evaluation=False,production_activation=False,scope='Offline counterfactual replay only; synthetic candidate thresholds are not calibrated. Full manifest, split isolation, approved policy bindings and real evaluation remain required.')
