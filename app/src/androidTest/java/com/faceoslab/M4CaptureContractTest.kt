@@ -5,6 +5,15 @@ import org.junit.Test
 import org.junit.Assert.*
 import java.util.UUID
 class M4CaptureContractTest {
+ @Test fun configuredNullOutcomesSurvivePrivateSerialization(){
+  val context=InstrumentationRegistry.getInstrumentation().targetContext
+  val digest="a".repeat(64);val capture=ScoreCapture();val token=capture.start()
+  listOf("NO_FACE","MULTIPLE_FACES","NO_RESULT","INPUT_ERROR","MODEL_ERROR","CANCELLED_BEFORE_RUN","CANCELLED_STALE_RESULT","PENDING").forEachIndexed{i,outcome->capture.add(token,ScoreCapture.Sample(i.toLong(),i.toLong(),1,-1,-1,outcome,configVersion=digest))}
+  val file=ScoreCaptureStore.save(context,UUID.randomUUID().toString(),capture.stop(),"TEST",cameraSession=UUID.randomUUID().toString(),syntheticOnly=true)
+  try{val rows=org.json.JSONObject(file.readText()).getJSONArray("rows");assertEquals(8,rows.length());for(i in 0 until rows.length()){assertEquals(digest,rows.getJSONObject(i).getString("config_version"));assertTrue(rows.getJSONObject(i).isNull("pad"))};assertEquals("CANCELLED_AT_STOP",rows.getJSONObject(7).getString("outcome"))}
+  finally{file.delete();java.io.File(context.filesDir,"m4-private-maps/${file.name}").delete()}
+ }
+
  @Test fun privateStorePreservesAttemptSessionConfigAndCancellation(){
   val context=InstrumentationRegistry.getInstrumentation().targetContext
   val session=UUID.randomUUID().toString();val attempt=UUID.randomUUID().toString();val alias=UUID.randomUUID().toString();val localId=UUID.randomUUID().toString()

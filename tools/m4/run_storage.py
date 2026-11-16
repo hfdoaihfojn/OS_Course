@@ -22,6 +22,17 @@ def main():
  for path,package in [(apk,'com.faceoslab'),(test,'com.faceoslab.test')]:
   adb('install','-r','-t',str(path));remote=adb('shell','pm','path',package).decode().strip().splitlines()[0].removeprefix('package:');sha=adb('shell','sha256sum',remote).decode().split()[0];assert sha==hashlib.sha256(path.read_bytes()).hexdigest();manifest['apk'][package]=sha
  (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
- r=adb('shell','am','instrument','-w','-r','-e','class','com.faceoslab.M4StorageTest,com.faceoslab.M4ModelTest,com.faceoslab.M4PipelineTest,com.faceoslab.M4PolicyConfigurationTest','com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner');(out/'instrumentation.txt').write_bytes(r);print(r.decode('utf-8','replace'));assert b'OK (' in r and b'FAILURES' not in r
- (out/'model-report.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m4-model-report.json'));print('Saved',out)
+ r=adb('shell','am','instrument','-w','-r','-e','class','com.faceoslab.M4StorageTest,com.faceoslab.M4ModelTest,com.faceoslab.M4PipelineTest,com.faceoslab.M4PolicyConfigurationTest,com.faceoslab.M4SecureCommitTest,com.faceoslab.M4CaptureContractTest','com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner');(out/'instrumentation.txt').write_bytes(r);print(r.decode('utf-8','replace'));assert b'OK (' in r and b'FAILURES' not in r
+ (out/'model-report.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m4-model-report.json'))
+ raw=adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-test.json')
+ (out/'synthetic-capture.json').write_bytes(raw)
+ from replay_pilot import sequence
+ from calibration import replay_pad,evaluate
+ data=json.loads(raw);seq=sequence(data,allow_synthetic=True);temporal=dict(samples=2,max_gap_ms=1000,window_ms=2000)
+ replay=replay_pad(seq,temporal,.9,.2)
+ counts=evaluate([dict(kind='pad',label='attack',score=None,sequence=seq)],.8,.1,.9,.2,temporal)
+ (out/'cross-replay.json').write_text(json.dumps(dict(synthetic_only=True,replay=replay,counts=counts),indent=2),encoding='utf-8')
+ if counts.get('pad/attack/live')!=1:raise RuntimeError('synthetic attack sequence miscounted')
+ adb('shell','run-as','com.faceoslab','rm','files/m4-contract-test.json')
+ print('Saved',out)
 if __name__=='__main__':main()
