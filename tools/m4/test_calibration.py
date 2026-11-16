@@ -1,6 +1,12 @@
 import unittest,copy
 from calibration import select,validate,evaluate,heldout,group_hashes,statistics,replay_pad
 class CalibrationTest(unittest.TestCase):
+ def test_epoch_resets_history_without_changing_camera_session(self):
+  frames=[dict(session='camera',epoch=i,target=1,frame_id=0,time_ms=100*i,score=.99) for i in (1,2)]
+  t=dict(samples=2,max_gap_ms=1000,window_ms=2000)
+  self.assertFalse(replay_pad(frames,t,.9,.2)['ever_live'])
+  frames.append(dict(session='camera',epoch=2,target=1,frame_id=1,time_ms=300,score=.99))
+  self.assertTrue(replay_pad(frames,t,.9,.2)['ever_live'])
  def data(self):
   rows=[]
   for i,(kind,label,score) in enumerate([('identity','known',.9),('identity','unknown',.2),('pad','live',.9),('pad','attack',.1)]):
