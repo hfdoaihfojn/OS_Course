@@ -29,6 +29,15 @@ class M3ReliabilityTest {
   return activity
  }
  private fun finish(a:LiveScreen){scenario.close();await{events.any{it.second=="MODEL_CLOSED"}};M3TestHooks.reset()}
+ @Test fun staleEpochCannotPublishCapturedModelResult(){
+  val entered=CountDownLatch(1);val release=CountDownLatch(1);val a=launch()
+  try{await{events.any{it.second=="MODEL_READY"}};inst.runOnMainSync{a.beginScoreTest()}
+   M3TestHooks.beforeRun={entered.countDown();check(release.await(10,TimeUnit.SECONDS))}
+   a.consume(syntheticImage());assertTrue(entered.await(10,TimeUnit.SECONDS));inst.runOnMainSync{a.invalidateEpochForTest()};release.countDown()
+   await{!a.busyForTest()};inst.waitForIdleSync();val rows=a.endScoreTest()
+   assertEquals(1,rows.size);assertEquals("CANCELLED_STALE_RESULT",rows.single().outcome);assertNull(rows.single().pad);assertNull(rows.single().cosine)
+  }finally{release.countDown();finish(a)}
+ }
  @Test fun modelLoadFailureVisibleAndNoBinding(){M3TestHooks.beforeModel={throw IllegalStateException("injected")};val a=launch();try{await{events.any{it.second.startsWith("MODEL_FAILED_")}};inst.waitForIdleSync();inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("模型加载失败"));assertEquals(0,a.diagnostics().second)}}finally{finish(a)}}
  @Test fun modelFailureSurvivesStopStartWithoutReloadOrBinding(){
   M3TestHooks.beforeModel={throw IllegalStateException("injected")};val a=launch()

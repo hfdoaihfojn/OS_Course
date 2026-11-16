@@ -12,6 +12,16 @@ class CalibrationTest(unittest.TestCase):
   self.assertEqual(1,evaluate(d,**self.config())['identity/known/correct'])
   d[0]['candidates']=2
   with self.assertRaises(AssertionError):validate(d)
+ def test_attack_sequence_overrides_null_summary_and_counts_no_results(self):
+  d=self.data();r=d[-1];r['score']=None;r['sequence']=[dict(time_ms=i*100,session='s',target=1,frame_id=i,score=.99) for i in range(2)]
+  t=dict(samples=2,max_gap_ms=1000,window_ms=2000)
+  rows=[r];counts=evaluate(rows,**self.config(),temporal=t);self.assertEqual(1,counts['pad/attack/live'])
+  for seq in ([],[dict(time_ms=0,session='s',target=1,frame_id=0,score=None)]):
+   missing=copy.deepcopy(r);missing['id']='missing';missing['sequence']=seq
+   stats=statistics([r,missing],self.config(),t)
+   self.assertEqual(2,stats['metrics']['pad/attack']['attempts']);self.assertEqual(1,stats['counts']['pad/attack/no_decision'])
+  del r['sequence']
+  with self.assertRaises(AssertionError):evaluate([r],**self.config(),temporal=t)
  def test_selection(self):self.assertEqual(self.config(),select(self.data(),[self.config()],1)['candidate'])
  def test_insufficient(self):
   with self.assertRaises(AssertionError):select(self.data(),[self.config()],2)

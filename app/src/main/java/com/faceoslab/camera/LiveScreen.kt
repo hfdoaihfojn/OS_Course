@@ -30,6 +30,9 @@ class LiveScreen:ComponentActivity(){
  internal fun diagnostics()=Triple(modelStarts,cameraBindings,status.text.toString())
  internal fun sessionForTest()=session
  internal fun busyForTest()=busy.get()
+ internal fun beginScoreTest():Long {captureStart=SystemClock.elapsedRealtime();return scoreCapture.start()}
+ internal fun endScoreTest()=scoreCapture.stop()
+ internal fun invalidateEpochForTest(){generation.incrementAndGet();clearResults()}
  internal fun seedOverlayForTest(){overlay.faces=listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f))}
  internal fun faceCountForTest()=overlay.faces.size
  internal fun rejectInferenceForTest(){inference.shutdown()}
@@ -44,9 +47,9 @@ class LiveScreen:ComponentActivity(){
  private lateinit var captureStatus:TextView
  private fun stopScoreCapture(reason:String){
   val attempt=captureAttempt?:return;captureAttempt=null
-  val rows=scoreCapture.stop();val purpose=capturePurpose
+  val rows=scoreCapture.stop();val purpose=capturePurpose;val candidateMap=business?.privateCandidateMap().orEmpty()
   captureStatus.text="采集已停止，正在保存分数…"
-  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason,purpose);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
+  scoreWriter.execute{try{com.faceoslab.identity.ScoreCaptureStore.save(applicationContext,attempt,rows,reason,purpose,cameraSession=session,candidateMap=candidateMap);main.post{if(alive.get())captureStatus.text="已保存${rows.size}条分数；未保存图像；待USB导出"}}catch(e:Exception){main.post{if(alive.get())captureStatus.text="分数保存失败：${e.javaClass.simpleName}"}}}
  }
 
  private var reviewing=false
@@ -68,7 +71,7 @@ class LiveScreen:ComponentActivity(){
       .setItems(choices.map{it.title}.toTypedArray()){_,index->val selected=choices[index]
        android.app.AlertDialog.Builder(this@LiveScreen).setTitle(selected.title)
         .setMessage("请核对当前对象与所选用途一致。只保存匿名分数和实验元数据，不保存图像或额外特征，不注册参与者模板。屏幕模式仅使用已准备的本人照片。最多300条，退出即停止；标签来自你的选择，不是模型判断。")
-        .setNegativeButton("取消",null).setPositiveButton("确认并开始"){_,_->if(active && ready && captureAttempt==null){capturePurpose=selected;captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();captureStatus.text="正在采集：${selected.title}（最多300条）"}else captureStatus.text="模型未就绪或已有采集"}.show()
+        .setNegativeButton("取消",null).setPositiveButton("确认并开始"){_,_->if(active && ready && captureAttempt==null){val epoch=generation.get();captureStatus.text="正在清空旧PAD历史…";try{inference.execute{business?.reset();main.post{if(valid(epoch) && captureAttempt==null){capturePurpose=selected;captureAttempt=java.util.UUID.randomUUID().toString();captureStart=SystemClock.elapsedRealtime();scoreCapture.start();captureStatus.text="正在采集：${selected.title}（最多300条）"}}}}catch(_:java.util.concurrent.RejectedExecutionException){captureStatus.text="采集任务不可用，请重新打开"}}else captureStatus.text="模型未就绪或已有采集"}.show()
       }.setNegativeButton("取消",null).show()
     }
    }})
@@ -76,7 +79,7 @@ class LiveScreen:ComponentActivity(){
   if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="删除手机上的实验分数";setOnClickListener{
    android.app.AlertDialog.Builder(this@LiveScreen).setTitle("删除实验分数？").setMessage("停止采集并删除手机私有目录中的分数文件。不删除身份模板；已导出D盘的副本需另行删除。")
     .setNegativeButton("取消",null).setPositiveButton("删除"){_,_->stopScoreCapture("DELETE");scoreWriter.execute{
-     try{val root=java.io.File(filesDir,"m4-private-scores");root.listFiles()?.forEach{file->check(file.isFile && file.delete())};main.post{if(alive.get())captureStatus.text="手机实验分数已删除"}}catch(_:Exception){main.post{if(alive.get())captureStatus.text="删除未完整完成，请重试"}}
+     try{for(name in listOf("m4-private-scores","m4-private-maps")){val root=java.io.File(filesDir,name);root.listFiles()?.forEach{file->check(file.isFile && file.delete())}};main.post{if(alive.get())captureStatus.text="手机实验分数已删除"}}catch(_:Exception){main.post{if(alive.get())captureStatus.text="删除未完整完成，请重试"}}
     }}.show()
   }})
   val frame=FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay);layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
@@ -116,15 +119,18 @@ class LiveScreen:ComponentActivity(){
  internal fun consume(image:ImageProxy){val scoreToken=scoreCapture.token();val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
   val release=FrameRelease{image.close()}
   if(!active||!alive.get()||!busy.compareAndSet(false,true)){val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
+  if(scoreToken!=null)scoreCapture.begin(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"PENDING"))
   try{val start=SystemClock.elapsedRealtimeNanos();val rotation=image.imageInfo.rotationDegrees
    // Shared viewport crop, rotated upright; source transform uses identical cropped coordinates.
    val source=ImageProxyTransformFactory().apply{isUsingRotationDegrees=true;isUsingCropRect=true}.getOutputTransform(image)
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val policyTime=SystemClock.elapsedRealtime();val decision=business?.process(rgb,faces,epoch,policyTime,scoreToken!=null){stage->event(id,"M4_$stage")}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN"));busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val policyTime=SystemClock.elapsedRealtime();val decision=business?.process(rgb,faces,epoch,policyTime,scoreToken!=null){stage->event(id,"M4_$stage")}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES")
-     scoreCapture.add(scoreToken,observed);if(scoreCapture.isFull())main.post{if(scoreCapture.token()==scoreToken)stopScoreCapture("LIMIT")}}
+     main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
+      scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
+      if(scoreCapture.isFull() && scoreCapture.token()==scoreToken)stopScoreCapture("LIMIT") }}
     event(id,"RUN_END")
     postOutcome(id,epoch) {
      val target=preview.outputTransform
@@ -137,7 +143,7 @@ class LiveScreen:ComponentActivity(){
      }
     }
    }catch(e:Exception){if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR"));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
-  }catch(e:Exception){release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
+  }catch(e:Exception){if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"INPUT_ERROR"));release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
  }
  private var businessUiSequence=0L
  internal fun updateBusiness(decision:com.faceoslab.identity.BusinessPipeline.Result?,epoch:Long,pipeline:com.faceoslab.identity.BusinessPipeline?){

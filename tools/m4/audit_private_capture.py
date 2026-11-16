@@ -7,7 +7,7 @@ def audit(directory):
  counts=collections.Counter();files=0;identities=0;attempts=set()
  for path in sorted(directory.glob('*.json')):
   data=validate_capture(json.loads(path.read_text(encoding='utf-8')))
-  if path.name!=data['attempt']+'.json' or data['attempt'] in attempts:raise ValueError('duplicate or misnamed attempt')
+  if path.name!=data.get('file_id',data['attempt'])+'.json' or data['attempt'] in attempts:raise ValueError('duplicate or misnamed attempt')
   attempts.add(data['attempt']);files+=1
   for asset in ('m3/spec.json','m4/edgeface_xxs.json','m4/minifas_v2.json'):
    approved=json.loads((ROOT/'.local/m3/assets'/asset).read_text(encoding='utf-8'))

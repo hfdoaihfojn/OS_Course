@@ -13,7 +13,12 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
  private val configuration=PolicyConfiguration.load(context)
+ private val secureGate=SecureEnrollmentGate{android.os.SystemClock.elapsedRealtime()}
+ private var secureKey:SecureEnrollmentGate.Key?=null
  private val decisionPolicy=configuration.policy?:DecisionPolicy()
+ private val candidateAliases=java.util.concurrent.ConcurrentHashMap<String,String>()
+ fun policyVersion()=configuration.digest.ifBlank{"unconfigured"}
+ fun privateCandidateMap():Map<String,String> = candidateAliases.entries.associate{it.value to it.key}
  private var session=-1L
  private var lastBox:FloatArray?=null
  private var target=0L
@@ -55,20 +60,28 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
     val deadline=if(configuration.policy==null)startedMs+configuration.evidenceAgeMs else minOf(startedMs+configuration.evidenceAgeMs,android.os.SystemClock.elapsedRealtime()+(configuration.expiresAtMs-System.currentTimeMillis()).coerceAtLeast(0))
     val liveEvidence=decision.status in setOf(DecisionPolicy.Status.MATCH,DecisionPolicy.Status.UNKNOWN,DecisionPolicy.Status.UNCERTAIN)
     if(!secureEnrollment)enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
-    else if(configuration.policy!=null && !expired && liveEvidence)enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature,deadline)
-    else enrollment.invalidate()
+    else {
+     val k=SecureEnrollmentGate.Key(epoch,target,snapshot.version,configuration.digest,captureToken)
+     if(secureKey!=null && secureKey!=k){secureGate.clear();enrollment.invalidate()}
+     secureKey=k
+     if(configuration.policy==null || expired || decision.status==DecisionPolicy.Status.ATTACK_SUSPECTED){secureGate.clear();enrollment.invalidate()}
+     else if(enrollment.count()<3){
+      if(liveEvidence){enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature);if(enrollment.count()==3)secureGate.hold(k)}
+      else enrollment.invalidate()
+     }else{if(!secureGate.current(k))enrollment.invalidate() else secureGate.observe(k,liveEvidence,deadline)}
+    }
     val measurement=if(collectScores){
-     val ranked=snapshot.entries.map{entry->entry.templates.maxOf{IdentityMatching.cosine(feature,it)}}.sortedDescending()
-     ScoreCapture.Sample(0,timeMs,epoch,target,snapshot.version,"MODEL_RESULT",score.toDouble(),ranked.firstOrNull(),if(ranked.size>1)ranked[0]-ranked[1] else null,ranked.size)
+     val ranked=snapshot.entries.map{entry->entry.id to entry.templates.maxOf{IdentityMatching.cosine(feature,it)}}.sortedByDescending{it.second}
+     ScoreCapture.Sample(0,timeMs,epoch,target,snapshot.version,"MODEL_RESULT",score.toDouble(),ranked.firstOrNull()?.second,if(ranked.size>1)ranked[0].second-ranked[1].second else null,ranked.size,configuration.digest.ifBlank{"unconfigured"},ranked.firstOrNull()?.first?.let{candidateAliases.getOrPut(it){java.util.UUID.randomUUID().toString()}})
     }else null
     return Result(text,snapshot.version,enrollment.count(),captureToken,deadline,measurement)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
  fun isCurrent(result:Result)=android.os.SystemClock.elapsedRealtime()<result.validUntilMs && (configuration.policy==null || System.currentTimeMillis()<configuration.expiresAtMs) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
- fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token)
+ fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token) && (!secureEnrollment || secureKey?.let{secureGate.current(it)}==true)
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
- fun reset(){enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
+ fun reset(){secureGate.clear();secureKey=null;enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
  data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
  fun review(token:Long):Review {
   val candidate=checkNotNull(enrollment.ready(token)){"采样已失效，请重试"}
@@ -78,7 +91,11 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
    return Review(token,snapshot.version,ranked?.first?.id,ranked?.first?.nickname,ranked?.second)
   }finally{snapshot.entries.forEach{e->e.templates.forEach{it.fill(0f)}}}}finally{candidate.second.forEach{it.fill(0f)}}
  }
+ fun requestSecureSave(review:Review){check(secureEnrollment && isCurrent(review));secureGate.request(checkNotNull(secureKey));decisionPolicy.clear()}
  fun save(review:Review,nickname:String,replace:Boolean){
+  if(secureEnrollment){check(isCurrent(review));secureGate.commit(checkNotNull(secureKey)){persist(review,nickname,replace)}}else persist(review,nickname,replace)
+ }
+ private fun persist(review:Review,nickname:String,replace:Boolean){
   enrollment.commit(review.token,review.version){templates->
    if(secureEnrollment)check(configuration.policy!=null && System.currentTimeMillis()<configuration.expiresAtMs){"正式配置无效或过期"}
    repository.save(nickname,templates,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)

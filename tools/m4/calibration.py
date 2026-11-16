@@ -48,14 +48,15 @@ def evaluate(rows,identity_threshold,margin,live,attack,temporal=None):
  counts={}
  for r in rows:
   s=r.get('score');outcome='no_decision'
-  if s is not None:
+  if r['kind']=='pad' and temporal:
+   _require('sequence' in r, 'temporal PAD requires an explicit sequence (empty means no observations)')
+   replay=replay_pad(r['sequence'],temporal,live,attack)
+   outcome='live' if replay['ever_live'] else replay['final']
+  elif s is not None:
    if r['kind']=='identity':
     accept=s>=identity_threshold and (r.get('candidates')==1 and r.get('gap') is None or r.get('gap') is not None and r['gap']>=margin)
     outcome=('correct' if r['top_correct'] else 'wrong') if accept else 'rejected'
-   else:
-    if temporal:
-     replay=replay_pad(r.get('sequence',[]),temporal,live,attack);outcome='live' if replay['ever_live'] else replay['final']
-    else:outcome='live' if s>=live else 'attack' if s<=attack else 'no_decision'
+   else:outcome='live' if s>=live else 'attack' if s<=attack else 'no_decision'
   key='/'.join((r['kind'],r['label'],outcome));counts[key]=counts.get(key,0)+1
  return counts
 
@@ -66,8 +67,10 @@ def select(rows,candidates,min_attempts,temporal=None):
   for label in labels:
    selected=[r for r in calibration if r['kind']==kind and r['label']==label]
    _require(len({r['attempt'] for r in selected})>=min_attempts, 'insufficient independent attempts')
-   _require(any(r.get('score') is not None for r in selected), 'no usable scores')
-   if kind=='pad' and temporal:_require(all(len(r.get('sequence',[]))>=temporal['samples'] for r in selected), 'PAD temporal samples missing')
+   if kind=='pad' and temporal:
+    _require(all('sequence' in r for r in selected), 'PAD temporal sequence missing')
+    _require(any(any(f.get('score') is not None for f in r['sequence']) for r in selected), 'no usable sequence scores')
+   else:_require(any(r.get('score') is not None for r in selected), 'no usable scores')
  ranked=[]
  for candidate in candidates:
   c=evaluate(calibration,**candidate,temporal=temporal)

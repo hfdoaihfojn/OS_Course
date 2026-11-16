@@ -4,9 +4,9 @@ from pathlib import Path
 from calibration import replay_pad
 from export_private_scores import validate_capture
 ROOT=Path(__file__).resolve().parents[2]
-def sequence(data):
- validate_capture(data)
- return [dict(time_ms=r['time_ms'],session=str(r['epoch']),target=r['target'],frame_id=r['frame_id'],template_version=r['template_version'],config_version='diagnostic-only',score=r['pad']) for r in data['rows']]
+def sequence(data,allow_synthetic=False):
+ validate_capture(data,allow_synthetic=allow_synthetic)
+ return [dict(time_ms=r['time_ms'],session=data['session']+':'+str(r['epoch']),target=r['target'],frame_id=r['frame_id'],template_version=r['template_version'],config_version=r.get('config_version','legacy-unrecorded'),score=r['pad']) for r in data['rows']]
 def longest_high(seq,level,gap=1500):
  best=0;bestspan=0;run=[];prior=None
  for row in seq:
