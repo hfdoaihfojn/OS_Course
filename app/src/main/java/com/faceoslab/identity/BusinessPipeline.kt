@@ -6,14 +6,21 @@ import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import org.json.JSONObject
 
 /** One inference worker owns models and temporal state. No frame or embedding is persisted here. */
-class BusinessPipeline(context:Context, private val repository:IdentityRepository=IdentityRepository.get(context),private val secureEnrollment:Boolean=false):java.io.Closeable {
+class BusinessPipeline private constructor(context:Context, private val repository:IdentityRepository,private val secureEnrollment:Boolean,private val fixture:SyntheticFixture?):java.io.Closeable {
+ constructor(context:Context,repository:IdentityRepository=IdentityRepository.get(context),secureEnrollment:Boolean=false):this(context,repository,secureEnrollment,null)
+ /** Debug instrumentation only: real models still run, PAD decision input is explicitly synthetic. */
+ internal data class SyntheticFixture(val configuration:PolicyConfiguration.Loaded,val monotonic:()->Long,val wall:()->Long,val padScore:()->Double)
+ companion object {internal fun synthetic(context:Context,repository:IdentityRepository,fixture:SyntheticFixture):BusinessPipeline {check(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0);return BusinessPipeline(context,repository,true,fixture)}}
+ private fun monotonic()=fixture?.monotonic?.invoke() ?: android.os.SystemClock.elapsedRealtime()
+ private fun wall()=fixture?.wall?.invoke() ?: System.currentTimeMillis()
+
  private val contract=listOf("edgeface_xxs","minifas_v2").joinToString("|"){id->JSONObject(context.assets.open("m4/$id.json").bufferedReader().use{it.readText()}).getString("onnx_sha256")}+"|alignment-similarity-rgb112-v1"
- val enrollment=EnrollmentBuffer{android.os.SystemClock.elapsedRealtime()}
+ val enrollment=EnrollmentBuffer{monotonic()}
  private val embedder=Embedder(context)
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
- private val configuration=PolicyConfiguration.load(context)
- private val secureGate=SecureEnrollmentGate{android.os.SystemClock.elapsedRealtime()}
+ private val configuration=fixture?.configuration ?: PolicyConfiguration.load(context)
+ private val secureGate=SecureEnrollmentGate{monotonic()}
  private var secureKey:SecureEnrollmentGate.Key?=null
  private val decisionPolicy=configuration.policy?:DecisionPolicy()
  private val candidateAliases=java.util.concurrent.ConcurrentHashMap<String,String>()
@@ -28,7 +35,7 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
   processFrame(image,faces,epoch,timeMs,event,collectScores)
  }catch(e:Exception){reset();throw e}
  private fun processFrame(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit,collectScores:Boolean):Result {
-  val startedMs=android.os.SystemClock.elapsedRealtime()
+  val startedMs=monotonic()
   val captureToken=enrollment.token()
   if(session!=epoch || lastTime<0 || timeMs-lastTime>1500){reset();session=epoch}
   lastTime=timeMs
@@ -41,13 +48,13 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
   if(right-left<20 || bottom-top<20){reset();return Result("人脸过小，证据不足",-1)}
   val transform=FaceAlignment.fit(face.points)
   if(transform.rmse>5.0){reset();return Result("姿态/关键点质量不足",-1)}
-  event("PAD_START");val score=pad.score(image,intArrayOf(left,top,right-left,bottom-top));event("PAD_END")
+  event("PAD_START");val rawScore=pad.score(image,intArrayOf(left,top,right-left,bottom-top));val score=fixture?.padScore?.invoke() ?: rawScore;event("PAD_END")
   event("EMBED_START");val feature=embedder.extract(image,face.points);event("EMBED_END")
   try{
    val snapshot=repository.snapshot(contract)
    try{
     val decision=decisionPolicy.evaluate(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score,feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)})
-    val expired=configuration.policy!=null && System.currentTimeMillis()>=configuration.expiresAtMs
+    val expired=configuration.policy!=null && wall()>=configuration.expiresAtMs
     if(expired)decisionPolicy.clear()
     val text=if(expired)"标定配置已过期，拒绝放行" else when(decision.status){
      DecisionPolicy.Status.UNCALIBRATED->"三模型已执行；${configuration.message}，暂不作判定"
@@ -57,7 +64,7 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
      DecisionPolicy.Status.UNCERTAIN->"匹配不确定，拒绝放行"
      DecisionPolicy.Status.MATCH->"真人证据有效；已注册身份：${snapshot.entries.firstOrNull{it.id==decision.identityId}?.nickname?:"模板已失效"}"
     }
-    val deadline=if(configuration.policy==null)startedMs+configuration.evidenceAgeMs else minOf(startedMs+configuration.evidenceAgeMs,android.os.SystemClock.elapsedRealtime()+(configuration.expiresAtMs-System.currentTimeMillis()).coerceAtLeast(0))
+    val deadline=if(configuration.policy==null)startedMs+configuration.evidenceAgeMs else minOf(startedMs+configuration.evidenceAgeMs,monotonic()+(configuration.expiresAtMs-wall()).coerceAtLeast(0))
     val liveEvidence=decision.status in setOf(DecisionPolicy.Status.MATCH,DecisionPolicy.Status.UNKNOWN,DecisionPolicy.Status.UNCERTAIN)
     if(!secureEnrollment)enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
     else {
@@ -78,8 +85,8 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
- fun isCurrent(result:Result)=android.os.SystemClock.elapsedRealtime()<result.validUntilMs && (configuration.policy==null || System.currentTimeMillis()<configuration.expiresAtMs) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
- fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token) && (!secureEnrollment || secureKey?.let{secureGate.current(it)}==true)
+ fun isCurrent(result:Result)=monotonic()<result.validUntilMs && (configuration.policy==null || wall()<configuration.expiresAtMs) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
+ fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token) && (!secureEnrollment || (configuration.policy!=null && wall()<configuration.expiresAtMs && secureKey?.let{secureGate.current(it)}==true))
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
  fun reset(){secureGate.clear();secureKey=null;enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
  data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
@@ -97,7 +104,7 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  }
  private fun persist(review:Review,nickname:String,replace:Boolean){
   enrollment.commit(review.token,review.version){templates->
-   if(secureEnrollment)check(configuration.policy!=null && System.currentTimeMillis()<configuration.expiresAtMs){"正式配置无效或过期"}
+   if(secureEnrollment)check(configuration.policy!=null && wall()<configuration.expiresAtMs){"正式配置无效或过期"}
    repository.save(nickname,templates,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)
   }
  }
