@@ -2,6 +2,14 @@ package com.faceoslab.identity
 import org.junit.Test
 import org.junit.Assert.*
 class EnrollmentBufferTest {
+ @Test fun expiringEvidenceInvalidatesReviewAndSave(){
+  var time=0L;val b=EnrollmentBuffer{time};val token=b.arm()
+  repeat(3){b.offer(token,EnrollmentBuffer.Key(1,1,0),it*500L,FloatArray(512){i->if(i==0)1f else 0f},2000)}
+  time=1999;assertNotNull(b.ready(token));time=2000;assertNull(b.ready(token));assertFalse(b.current(token))
+  assertThrows(IllegalStateException::class.java){b.commit(token,0){fail("expired save")}}
+ }
+ @Test fun expiredOfferCannotReviveSamples(){val b=EnrollmentBuffer{100L};val token=b.arm();b.offer(token,EnrollmentBuffer.Key(1,1,0),0,FloatArray(512){if(it==0)1f else 0f},100);assertFalse(b.current(token));assertEquals(0,b.count())}
+ @Test fun oldExpiredOfferCannotCancelNewGeneration(){val b=EnrollmentBuffer{100L};val old=b.arm();val fresh=b.arm();b.offer(old,EnrollmentBuffer.Key(1,1,0),0,FloatArray(512){if(it==0)1f else 0f},50);assertTrue(b.current(fresh));b.offer(fresh,EnrollmentBuffer.Key(1,1,0),100,FloatArray(512){if(it==0)1f else 0f},500);assertEquals(1,b.count())}
  private val key=EnrollmentBuffer.Key(1,1,0)
  private fun feature()=FloatArray(512){if(it==0)1f else 0f}
  @Test fun explicitArmThreeSpacedSamples(){val b=EnrollmentBuffer();b.offer(b.token(),key,0,feature());assertEquals(0,b.count());val token=b.arm();b.offer(token,key,0,feature());b.offer(token,key,100,feature());assertEquals(1,b.count());b.offer(token,key,500,feature());b.offer(token,key,1000,feature());assertEquals(3,b.ready(token)!!.second.size)}

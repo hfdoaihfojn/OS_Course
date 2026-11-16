@@ -6,9 +6,9 @@ import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import org.json.JSONObject
 
 /** One inference worker owns models and temporal state. No frame or embedding is persisted here. */
-class BusinessPipeline(context:Context, private val repository:IdentityRepository=IdentityRepository.get(context)):java.io.Closeable {
+class BusinessPipeline(context:Context, private val repository:IdentityRepository=IdentityRepository.get(context),private val secureEnrollment:Boolean=false):java.io.Closeable {
  private val contract=listOf("edgeface_xxs","minifas_v2").joinToString("|"){id->JSONObject(context.assets.open("m4/$id.json").bufferedReader().use{it.readText()}).getString("onnx_sha256")}+"|alignment-similarity-rgb112-v1"
- val enrollment=EnrollmentBuffer()
+ val enrollment=EnrollmentBuffer{android.os.SystemClock.elapsedRealtime()}
  private val embedder=Embedder(context)
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
@@ -52,8 +52,11 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
      DecisionPolicy.Status.UNCERTAIN->"匹配不确定，拒绝放行"
      DecisionPolicy.Status.MATCH->"真人证据有效；已注册身份：${snapshot.entries.firstOrNull{it.id==decision.identityId}?.nickname?:"模板已失效"}"
     }
-    enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
     val deadline=if(configuration.policy==null)startedMs+configuration.evidenceAgeMs else minOf(startedMs+configuration.evidenceAgeMs,android.os.SystemClock.elapsedRealtime()+(configuration.expiresAtMs-System.currentTimeMillis()).coerceAtLeast(0))
+    val liveEvidence=decision.status in setOf(DecisionPolicy.Status.MATCH,DecisionPolicy.Status.UNKNOWN,DecisionPolicy.Status.UNCERTAIN)
+    if(!secureEnrollment)enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature)
+    else if(configuration.policy!=null && !expired && liveEvidence)enrollment.offer(captureToken,EnrollmentBuffer.Key(epoch,target,snapshot.version),timeMs,feature,deadline)
+    else enrollment.invalidate()
     val measurement=if(collectScores){
      val ranked=snapshot.entries.map{entry->entry.templates.maxOf{IdentityMatching.cosine(feature,it)}}.sortedDescending()
      ScoreCapture.Sample(0,timeMs,epoch,target,snapshot.version,"MODEL_RESULT",score.toDouble(),ranked.firstOrNull(),if(ranked.size>1)ranked[0]-ranked[1] else null,ranked.size)
@@ -77,6 +80,7 @@ class BusinessPipeline(context:Context, private val repository:IdentityRepositor
  }
  fun save(review:Review,nickname:String,replace:Boolean){
   enrollment.commit(review.token,review.version){templates->
+   if(secureEnrollment)check(configuration.policy!=null && System.currentTimeMillis()<configuration.expiresAtMs){"正式配置无效或过期"}
    repository.save(nickname,templates,contract,review.version,if(replace)checkNotNull(review.nearestId) else null)
   }
  }
