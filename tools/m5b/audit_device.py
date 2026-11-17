@@ -26,6 +26,30 @@ def audit_boundary(rows):
  require(bool(closed) and all(x['mappings']==0 and x['event_ns']>=release[0]['event_ns'] for x in closed),'close only after physical release')
  return dict(capacity_mismatch=True,overflow=True,unknown_format=True,stale_generation=True,busy_no_release=True)
 
+def audit_v2_rejection_release(rows, protocol_version):
+ """Dedicated real two-process rejection/re-register fixture, not historical v1 proof."""
+ def require(ok, why):
+  if not ok: raise ValueError('v2 release proof: '+why)
+ require(protocol_version==2,'explicit v2 provenance required')
+ require(bool(rows) and len({r['session'] for r in rows})==1,'single session')
+ proofs=[r for r in rows if r['state']=='REGISTER_REJECTED_RELEASED']
+ require(bool(proofs),'ordinary REGISTER_REJECTED is not a release proof')
+ require(len({r['generation'] for r in proofs})==len(proofs),'duplicate proof')
+ for p in proofs:
+  require(p['generation']>0 and p['request']==0 and p['mappings']==0,'proof identity or mapping count')
+  same=[r for r in rows if r['generation']==p['generation']]
+  require(not any(r['state'] in ('REGISTERED','SENT','ACCEPTED','READING','RESULT','RELEASED') for r in same),'proof for accepted/used generation')
+  cleanup=[r for r in same if r['state']=='LOCAL_RELEASED']
+  require(len(cleanup)==1,'one confirmed local cleanup')
+  c=cleanup[0]
+  require(c['pid']!=p['pid'] and c['mappings']==0 and c['event_ns']>=p['event_ns'],'local cleanup before proof or not cross-process')
+  later=[r for r in rows if r['state']=='REGISTERED' and r['generation']>p['generation']]
+  require(bool(later) and all(r['event_ns']>=c['event_ns'] for r in later),'re-register before cleanup')
+ for c in [r for r in rows if r['state']=='LOCAL_RELEASED']:
+  evidence=[r for r in rows if r['generation']==c['generation'] and r['state'] in ('CLOSED','REGISTER_REJECTED_RELEASED') and r['request']==0 and r['mappings']==0 and r['pid']!=c['pid'] and r['event_ns']<=c['event_ns']]
+  require(len(evidence)==1,'local cleanup missing unique physical proof')
+ return dict(pass_audit=True, protocol_version=2, rejected_proofs=len(proofs), scope='recorded rejection-cleanup-re-registration ordering; not proof of all FD failure paths')
+
 def audit(folder):
  def read(n):return json.loads((folder/n).read_text(encoding='utf-8'))
  def require(ok,why):

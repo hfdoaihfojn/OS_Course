@@ -26,6 +26,16 @@ class SharedSlotService:Service(){
  private var destroyed=false
  // Local fault injection only; never exposed over AIDL.
  internal var rejectCloseOverride:((SharedMemory)->Unit)?=null
+ companion object {
+  // Process-lifetime quarantine: even Service destruction must not drop failed FD references.
+  private val rejectedDescriptors = CloseQuarantine<SharedMemory>()
+ }
+ internal fun retainedDescriptorCount() = rejectedDescriptors.size()
+ private fun closeRejected(m: SharedMemory?): Boolean {
+  if(m==null)return true
+  return rejectedDescriptors.closeOrRetain(m) { rejectCloseOverride?.invoke(it) ?: it.close() }
+ }
+ private fun retryRejected(): Boolean = rejectedDescriptors.retry { rejectCloseOverride?.invoke(it) ?: it.close() }
  private fun allowed()=Binder.getCallingUid()==Process.myUid()
  private fun emit(id:Long,state:String,digest:String="",sent:Long=0,gen:Long=generation){
   val ns=SystemClock.elapsedRealtimeNanos();val pid=Process.myPid();val tid=Process.myTid()
@@ -35,7 +45,7 @@ class SharedSlotService:Service(){
  // Caller holds lock; never unmap while a worker owns the slot.
  private fun dispose(){
   check(!busy)
-  try{map?.let{SharedMemory.unmap(it)};map=null;memory?.close();memory=null;closing=false;emit(0,"CLOSED")}
+  try{check(retryRejected()) { "rejected descriptor still retained" };map?.let{SharedMemory.unmap(it)};map=null;memory?.close();memory=null;closing=false;emit(0,"CLOSED")}
   catch(e:Exception){closing=true;emit(0,"CLOSE_FAILED")}
  }
  private val control=object:ISlotControl.Stub(){
@@ -49,12 +59,14 @@ class SharedSlotService:Service(){
    }
   }
   override fun registerSlot(s:String?,slot:Int,gen:Long,m:SharedMemory?,capacity:Int){
-   if(!allowed()){m?.close();return}
+   if(!allowed()){closeRejected(m);return}
    synchronized(lock){
-    if(s!=session || destroyed || !ready){m?.close();return}
-    val fresh=slot==1 && gen>lastGeneration && memory==null && map==null && !busy && !closing
+    if(s!=session || destroyed || !ready){closeRejected(m);return}
+    val fresh=slot==1 && gen>lastGeneration && memory==null && map==null && !busy && !closing && rejectedDescriptors.size()==0
     if(!fresh){
-     try{m?.close();emit(0,"REGISTER_REJECTED",gen=gen)}catch(_:Exception){emit(0,"REGISTER_REJECTED_UNCONFIRMED",gen=gen)}
+     val closed=closeRejected(m)
+     // A duplicate generation may still own the active mapping. Never issue a release proof here.
+     emit(0,if(closed) "REGISTER_REJECTED" else "REGISTER_REJECTED_UNCONFIRMED",gen=gen)
      return
     }
     // Reserve every fresh attempt, including rejects. A replay can never prove a new slot safe.
@@ -105,7 +117,7 @@ class SharedSlotService:Service(){
   }
   override fun unregisterSlot(s:String?,slot:Int,gen:Long){
    if(!allowed())return
-   synchronized(lock){if(s!=session)return;if(slot!=1||gen!=generation){emit(0,"STALE_SLOT",gen=gen);return};closing=true;if(!busy)dispose()}
+   synchronized(lock){if(s!=session)return;retryRejected();if(slot!=1||gen!=generation){emit(0,"STALE_SLOT",gen=gen);return};closing=true;if(!busy)dispose()}
   }
  }
  override fun onBind(intent:Intent)=control

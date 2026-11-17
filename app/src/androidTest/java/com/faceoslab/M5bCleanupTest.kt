@@ -69,4 +69,20 @@ class M5bCleanupTest {
    service.rejectCloseOverride=null;remote.unregisterSlot(sid,1,1);e.await("CLOSED")
   }finally{service.rejectCloseOverride=null;service.onDestroy();m.close();save("service-failure",e)}
  }
+ @Test fun nonFreshCloseFailureRetainsReferenceWithoutFalseProof(){
+  val e=Events();val service=SharedSlotService();val remote=ISlotControl.Stub.asInterface(service.onBind(Intent()));val sid=UUID.randomUUID().toString()
+  val cb=object:ISlotCallback.Stub(){override fun event(s:String?,id:Long,slot:Int,g:Long,name:String?,d:String?,sent:Long,time:Long,pid:Int,tid:Int,maps:Int,fd:Int){e.add(SlotEvent(s!!,id,g,name!!,d?:"",sent,time,pid,tid,maps,fd))}}
+  val active=SharedMemory.create("m5b-active",128);val rejected=SharedMemory.create("m5b-duplicate",128)
+  try{
+   remote.hello(SlotContract.VERSION,sid,cb);remote.registerSlot(sid,1,1,active,128);e.await("REGISTERED")
+   service.rejectCloseOverride={throw IllegalStateException("nonfresh close failure")}
+   remote.registerSlot(sid,1,1,rejected,128);e.await("REGISTER_REJECTED_UNCONFIRMED")
+   assertEquals(1,service.retainedDescriptorCount());assertEquals(128,rejected.size)
+   remote.unregisterSlot(sid,1,1);e.await("CLOSE_FAILED")
+   assertFalse(e.rows.any{it.state=="CLOSED" || it.state=="REGISTER_REJECTED_RELEASED"})
+   service.rejectCloseOverride=null;remote.unregisterSlot(sid,1,1);e.await("CLOSED");assertEquals(0,service.retainedDescriptorCount())
+   val next=SharedMemory.create("m5b-next",128);remote.registerSlot(sid,1,2,next,128);e.await("REGISTERED");remote.unregisterSlot(sid,1,2);e.await("CLOSED")
+  }finally{service.rejectCloseOverride=null;service.onDestroy();active.close();rejected.close();save("nonfresh",e)}
+ }
+
 }
