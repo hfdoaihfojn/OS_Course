@@ -15,7 +15,7 @@ class RemoteGateway(context:Context,private val listener:(ProtocolEvent)->Unit):
  private var nextId=0L
  private var pending:Long?=null
  private fun mainOnly(){check(Looper.myLooper()==Looper.getMainLooper())}
- private fun local(id:Long,state:String,value:Int=0){val now=SystemClock.elapsedRealtimeNanos();listener(ProtocolEvent(session,id,state,value,now,now,Process.myPid(),Process.myTid(),now))}
+ private fun local(id:Long,state:String,value:Int=0,sentNs:Long?=null){val now=SystemClock.elapsedRealtimeNanos();listener(ProtocolEvent(session,id,state,value,sentNs?:now,now,Process.myPid(),Process.myTid(),now))}
  private fun failConnection(state:String){lease?.invalidate();remote=null;pending?.let{pending=null;local(it,state)};local(0,state)}
  fun bind(version:Int=TestProtocol.VERSION){
   mainOnly();check(connection==null){"Already bound; close first"};session=UUID.randomUUID().toString();val token=session;val attempt=ConnectionLease();lease=attempt
@@ -43,7 +43,7 @@ class RemoteGateway(context:Context,private val listener:(ProtocolEvent)->Unit):
   if(lease?.canSubmit()!=true || remote==null){local(id,"UNAVAILABLE");return id}
   if(pending!=null){local(id,"LOCAL_BUSY");return id}
   if(!TestProtocol.valid(id,value,delayMs)){local(id,"INVALID_REQUEST");return id}
-  pending=id;val sent=SystemClock.elapsedRealtimeNanos();local(id,"SENT")
+  pending=id;val sent=SystemClock.elapsedRealtimeNanos();local(id,"SENT",sentNs=sent)
   try{remote!!.submit(session,id,value,delayMs,injectFailure,sent)}catch(_:RemoteException){failConnection("SEND_FAILED")}
   return id
  }

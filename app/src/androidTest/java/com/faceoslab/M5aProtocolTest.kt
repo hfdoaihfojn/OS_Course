@@ -24,6 +24,7 @@ class M5aProtocolTest {
    val ready=await("READY");assertEquals(1,ready.value);assertNotEquals(Process.myPid(),ready.pid)
    var id=0L;ins.runOnMainSync{id=g.submit(7,100)}
    val accepted=await("ACCEPTED",id);val running=await("RUNNING",id);val result=await("RESULT",id)
+   assertEquals(events.last{it.state=="SENT"&&it.requestId==id}.sentNs,accepted.sentNs)
    assertEquals(15,result.value);assertEquals(ready.pid,result.pid);assertNotEquals(result.pid,running.tid);assertNotEquals(accepted.tid,running.tid)
    assertTrue(result.sentNs<=accepted.eventNs && accepted.eventNs<=running.eventNs && running.eventNs<=result.eventNs && result.eventNs<=result.receivedNs)
    var busyId=0L;ins.runOnMainSync{id=g.submit(4,300);busyId=g.submit(5)};await("LOCAL_BUSY",busyId);await("RESULT",id)
