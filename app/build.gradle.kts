@@ -19,7 +19,7 @@ android {
     }
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(".local/m2/android-assets"))
     sourceSets.getByName("main").assets.srcDir(rootProject.file(".local/m3/assets"))
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; aidl = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

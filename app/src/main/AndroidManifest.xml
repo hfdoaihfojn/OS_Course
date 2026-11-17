@@ -6,6 +6,8 @@
     <application android:allowBackup="false" android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules" android:label="@string/app_name"
         android:theme="@style/Theme.FaceOSLab" android:supportsRtl="true">
+        <activity android:name=".ipc.IpcTestActivity" android:exported="false" />
+        <service android:name=".ipc.AiService" android:process=":ai" android:exported="false" />
         <activity android:name=".identity.IdentityActivity" android:exported="false" />
         <activity android:name=".camera.LiveScreen" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">

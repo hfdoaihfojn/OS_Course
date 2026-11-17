@@ -177,9 +177,12 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                         InfoCard(field.label, "${field.value ?: state}\n状态：$state\n来源：${field.source}" + (field.note?.let { "\n$it" } ?: ""))
                     }
                 }
-                3 -> item { InfoCard("尚无实验记录", "性能实验、单/双进程对照与调度策略尚未实现。当前没有 FPS、延迟或准确率数据。") }
+                3 -> {
+                    item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.ipc.IpcTestActivity::class.java)) }) { Text("M5a 双进程通信测试") } }
+                    item { InfoCard("确定性协议测试", "仅验证AIDL小请求；不运行人脸模型，不代表性能或准确率验收。") }
+                }
                 4 -> {
-                    item { InfoCard("当前能力", "已实现设备摘要、前摄 SCRFD 检测与基础事件日志。AIDL、Semaphore 及完整 Perfetto 实验尚未接入。") }
+                    item { InfoCard("当前能力", "已实现设备摘要、前摄 SCRFD 检测与基础事件日志。M5a提供独立确定性AIDL测试；Semaphore及完整Perfetto实验尚未接入。") }
                     item { InfoCard("下一阶段入口", "当前执行 M4；标定配置无效时不判定身份与活体，M5尚未授权。") }
                     item { OutlinedButton(onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出设备摘要") } }
                 }
