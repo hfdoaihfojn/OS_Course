@@ -14,11 +14,13 @@ class AiService:Service(){
  private var busy=false
  private var destroyed=false
  private var lastId=0L
+ // Local test seam only; never exposed by AIDL or Intent.
+ internal var executeOverride: ((Runnable)->Unit)? = null
  private val worker=Executors.newSingleThreadExecutor{r->Thread(r,"faceos-ipc-test")}
  private fun emit(cb:ITestCallback?,s:String,id:Long,state:String,value:Int=0,sent:Long=0){
   val now=SystemClock.elapsedRealtimeNanos()
   android.util.Log.i("FaceOSIPC","session=$s requestId=$id state=$state ns=$now pid=${Process.myPid()} tid=${Process.myTid()}")
-  try{cb?.onEvent(s,id,state,value,sent,now,Process.myPid(),Process.myTid())}catch(_:RemoteException){}
+  try{cb?.onEvent(s,id,state,value,sent,now,Process.myPid(),Process.myTid())}catch(e:Exception){android.util.Log.w("FaceOSIPC","callback failed session=$s requestId=$id state=$state",e)}
  }
  private val control=object:ITestControl.Stub(){
   override fun hello(version:Int,s:String?,cb:ITestCallback?){
@@ -42,7 +44,7 @@ class AiService:Service(){
     if(busy){emit(cb,s,id,"BUSY",sent=sentNs);return}
     busy=true
     emit(cb,s,id,"ACCEPTED",sent=sentNs)
-    try{worker.execute{
+    try{val task=Runnable{
      var state="RESULT";var output=0
      try{
       emit(cb,s,id,"RUNNING",sent=sentNs)
@@ -51,8 +53,12 @@ class AiService:Service(){
       output=TestProtocol.result(value)
      }catch(_:InterruptedException){Thread.currentThread().interrupt();state="FAILED_INTERRUPTED"}
       catch(_:Exception){state="FAILED_TEST"}
-     finally{synchronized(lock){busy=false;if(session==s && !destroyed)emit(cb,s,id,state,output,sentNs)}}
-    }}catch(_:RejectedExecutionException){busy=false;emit(cb,s,id,"FAILED_EXECUTOR",sent=sentNs)}
+     finally{synchronized(lock){
+      busy=false
+      android.util.Log.i("FaceOSIPC","session=$s requestId=$id state=WORK_FINISHED outcome=$state ns=${SystemClock.elapsedRealtimeNanos()} pid=${Process.myPid()} tid=${Process.myTid()} deliver=${session==s && !destroyed}")
+      if(session==s && !destroyed)emit(cb,s,id,state,output,sentNs)
+     }}
+    };(executeOverride ?: { task:Runnable -> worker.execute(task) })(task)}catch(_:RejectedExecutionException){busy=false;emit(cb,s,id,"FAILED_EXECUTOR",sent=sentNs)}
    }
   }
   override fun goodbye(s:String?){if(Binder.getCallingUid()!=Process.myUid())return;synchronized(lock){if(s==session){session=null;callback=null}}}

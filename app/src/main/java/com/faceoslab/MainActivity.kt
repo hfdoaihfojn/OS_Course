@@ -183,7 +183,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                 }
                 4 -> {
                     item { InfoCard("当前能力", "已实现设备摘要、前摄 SCRFD 检测与基础事件日志。M5a提供独立确定性AIDL测试；Semaphore及完整Perfetto实验尚未接入。") }
-                    item { InfoCard("下一阶段入口", "当前执行 M4；标定配置无效时不判定身份与活体，M5尚未授权。") }
+                    item { InfoCard("下一阶段入口", "M4真实标定与正式业务待验；当前仅开展M5a通信收尾，M5b及后续未授权。") }
                     item { OutlinedButton(onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出设备摘要") } }
                 }
             }

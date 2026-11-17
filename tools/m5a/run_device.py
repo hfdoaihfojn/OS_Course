@@ -6,7 +6,7 @@ sys.path.insert(0,str(ROOT/'tools/m2'))
 from artifact_guard import validate_apk
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--adb',required=True);p.add_argument('--serial',required=True);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--adb',required=True);p.add_argument('--serial',required=True);p.add_argument('--closeout',action='store_true');a=p.parse_args()
  out=ROOT/'docs/evidence/m5a'/('device-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));out.mkdir(parents=True)
  commands=[]
  def adb(*args,timeout=90):
@@ -23,6 +23,7 @@ def main():
   manifest['apks'][package]=digest
  (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
  classes='com.faceoslab.M4CaptureRollbackTest,com.faceoslab.M4CaptureContractTest,com.faceoslab.M5aProtocolTest,com.faceoslab.M5aServiceBoundsTest'
+ if a.closeout:classes='com.faceoslab.M5aProtocolTest,com.faceoslab.M5aServiceBoundsTest,com.faceoslab.M5aRecoveryTest'
  result=adb('shell','am','instrument','-w','-r','-e','class',classes,'com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner')
  (out/'instrumentation.txt').write_bytes(result)
  (out/'ipc-logcat.txt').write_bytes(adb('logcat','-d','-v','threadtime','-s','FaceOSIPC:I','*:S'))
@@ -31,10 +32,14 @@ def main():
  raw=adb('exec-out','run-as','com.faceoslab','cat','files/m5a-protocol-test.json');report=json.loads(raw)
  if report['engine']!='deterministic integer test; no models':raise ValueError('unexpected report')
  (out/'protocol-events.json').write_bytes(raw)
- raw=adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-test.json');capture=json.loads(raw)
- if capture.get('synthetic_only') is not True:raise ValueError('not synthetic')
- (out/'m4-synthetic-capture.json').write_bytes(raw)
- (out/'m4-synthetic-map.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-map-test.json'))
- adb('shell','run-as','com.faceoslab','rm','files/m5a-protocol-test.json','files/m4-contract-test.json','files/m4-contract-map-test.json')
+ if a.closeout:
+  (out/'recovery-events.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m5a-recovery-test.json'))
+  adb('shell','run-as','com.faceoslab','rm','files/m5a-protocol-test.json','files/m5a-recovery-test.json')
+ else:
+  raw=adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-test.json');capture=json.loads(raw)
+  if capture.get('synthetic_only') is not True:raise ValueError('not synthetic')
+  (out/'m4-synthetic-capture.json').write_bytes(raw)
+  (out/'m4-synthetic-map.json').write_bytes(adb('exec-out','run-as','com.faceoslab','cat','files/m4-contract-map-test.json'))
+  adb('shell','run-as','com.faceoslab','rm','files/m5a-protocol-test.json','files/m4-contract-test.json','files/m4-contract-map-test.json')
  print('Evidence:',out)
 if __name__=='__main__':main()
