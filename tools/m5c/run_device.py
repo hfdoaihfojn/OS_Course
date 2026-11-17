@@ -6,7 +6,7 @@ sys.path.insert(0,str(ROOT/'tools/m2'))
 from artifact_guard import validate_apk
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--adb',required=True);p.add_argument('--serial',required=True);a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--adb',required=True);p.add_argument('--serial',required=True);p.add_argument('--closeout',action='store_true');a=p.parse_args()
  out=ROOT/'docs/evidence/m5c'/('device-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));out.mkdir(parents=True)
  commands=[]
  def adb(*args,timeout=90,required=True):
@@ -31,12 +31,14 @@ def main():
  adb('shell','am','force-stop','com.faceoslab')
  adb('shell','am','start','-W','-n','com.faceoslab/.MainActivity')
  results={}
- for label,classes,count in [('preparation','com.faceoslab.M5bCleanupTest',5),('m5c','com.faceoslab.M5cPoolTest',4)]:
+ suites=[('closeout','com.faceoslab.M5cCloseTest',4),('m5c','com.faceoslab.M5cPoolTest',4)] if a.closeout else [('preparation','com.faceoslab.M5bCleanupTest',5),('m5c','com.faceoslab.M5cPoolTest',4)]
+ for label,classes,count in suites:
   raw=adb('shell','am','instrument','-w','-r','-e','class',classes,'com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner').stdout
   (out/(label+'-instrumentation.txt')).write_bytes(raw);print(raw.decode('utf-8','replace'),flush=True)
   results[label]=(('OK (%d tests)'%count).encode() in raw and b'FAILURES' not in raw)
  (out/'logcat.txt').write_bytes(adb('logcat','-d','-v','threadtime','-s','FaceOSSlot:I','FaceOSPool:I','*:S').stdout)
  files=['m5b-cleanup-'+n+'.json' for n in ['rejected','local-failure','proof-filter','service-failure','nonfresh']]+['m5c-'+n+'.json' for n in ['k1','k2','missing-ack','close-race','executor-local']]
+ if a.closeout:files=['m5c-close-'+n+'.json' for n in ['pending-registration','local-failure','bind-failure','no-result']]+['m5c-'+n+'.json' for n in ['k1','k2','missing-ack','close-race','executor-local']]
  backed=[]
  for name in files:
   r=adb('exec-out','run-as','com.faceoslab','cat','files/'+name,required=False)

@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
  private val observer:(Map<String,Any>)->Unit={}) {
- private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false)
+ private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
  private val context=context.applicationContext
  private val lock=Any()
  val session=UUID.randomUUID().toString()
@@ -27,6 +27,8 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
  private val slots=mutableMapOf<Int,Local>()
  private var remote:ISlotControl?=null
  private var connection:ServiceConnection?=null
+ private var binding=false
+ private var bound=false
  private var valid=false
  private var ready=false
  private var initialized=false
@@ -35,6 +37,7 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
  var delayMs:Int=0
  var timeoutMs:Long=2000
  internal var dropReleaseForTest=false
+ internal var cleanupCheckpoint:((String)->Unit)?=null
  private fun record(fields:Map<String,Any>) {
   val row=fields+mapOf("session" to session,"ns" to SystemClock.elapsedRealtimeNanos(),"pid" to Process.myPid(),"tid" to Process.myTid())
   try{observer(row)}catch(_:Exception){}
@@ -64,8 +67,9 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
     slots.getValue(work.slot).map!!.duplicate().apply{position(0);put(work.data)}
     val sent=SystemClock.elapsedRealtimeNanos()
     record(mapOf("state" to "SENT","request" to work.id,"slot" to work.slot,"generation" to work.generation,"sent_ns" to sent,"length" to work.data.size))
-    remote!!.readSlot(session,work.id,work.slot,work.generation,"BYTES",work.data.size,1,work.data.size,delayMs,sent)
+    // Install before the call: local test endpoints may callback synchronously.
     scheduled[work.id]=timer.schedule({synchronized(lock){scheduled.remove(work.id);ledger.terminal(work.id,work.slot,work.generation,"TIMEOUT")}},timeoutMs,TimeUnit.MILLISECONDS)
+    remote!!.readSlot(session,work.id,work.slot,work.generation,"BYTES",work.data.size,1,work.data.size,delayMs,sent)
    }catch(_:Exception){ledger.terminal(work.id,work.slot,work.generation,"SEND_FAILED");failConnection("TRANSPORT_UNCONFIRMED");return}
   }
  }}
@@ -73,13 +77,39 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
  private fun shutdownWorkers(){scheduled.values.forEach{it.cancel(false)};scheduled.clear();timer.shutdown();executor.shutdown()}
  private fun cleanup(slot:Int):Boolean {
   val s=slots[slot]?:return false
-  return try{s.map?.let{SharedMemory.unmap(it);s.map=null};s.memory.close();slots.remove(slot);record(mapOf("state" to "LOCAL_CLOSED","slot" to slot,"generation" to 1));true}
-  catch(_:Exception){record(mapOf("state" to "LOCAL_CLOSE_FAILED","slot" to slot));false}
+  check(s.releaseConfirmed) { "local cleanup requires a physical release proof" }
+  return try{
+   s.map?.let{cleanupCheckpoint?.invoke("UNMAP");SharedMemory.unmap(it);s.map=null}
+   cleanupCheckpoint?.invoke("CLOSE_FD");s.memory.close();slots.remove(slot)
+   record(mapOf("state" to "LOCAL_CLOSED","slot" to slot,"generation" to 1));true
+  }catch(e:Exception){record(mapOf("state" to "LOCAL_CLOSE_FAILED","slot" to slot,"reason" to (e.javaClass.simpleName+":"+e.message)));false}
  }
- private fun finishClose(){if(closing && slots.isEmpty() && !unbound){
-  unbound=true;valid=false;ready=false;remote=null;val c=connection;connection=null
-  if(c!=null)context.unbindService(c);shutdownWorkers();record(mapOf("state" to "UNBOUND"))
+ /** Explicit retry only, and only for resources whose remote safety is already confirmed. */
+ fun retryConfirmedCleanup(){synchronized(lock){
+  check(closing && slots.values.any{it.releaseConfirmed})
+  slots.filterValues{it.releaseConfirmed}.keys.toList().forEach{cleanup(it)}
+  advanceClose()
  }}
+ private fun finishClose(){
+  if(!closing || slots.isNotEmpty() || unbound || binding)return
+  valid=false;ready=false;remote=null
+  try{
+   if(bound){context.unbindService(checkNotNull(connection));bound=false}
+   connection=null;unbound=true;shutdownWorkers();record(mapOf("state" to "UNBOUND"))
+  }catch(e:Exception){record(mapOf("state" to "UNBIND_FAILED","reason" to (e.javaClass.simpleName+":"+e.message)))}
+  finally{shutdownWorkers()}
+ }
+ private fun advanceClose(){
+  if(!closing)return
+  if(valid && remote!=null){
+   // Snapshot protects against synchronous local callbacks removing slots.
+   slots.toMap().forEach{(id,s)->if(s.registered && !s.closing && !s.releaseConfirmed){
+    s.closing=true
+    try{remote!!.unregisterSlot(session,id,1)}catch(_:Exception){record(mapOf("state" to "CLOSE_UNCONFIRMED","slot" to id))}
+   }}
+  }else if(slots.isNotEmpty())record(mapOf("state" to "RETAINED_UNCONFIRMED","retained" to slots.size))
+  finishClose()
+ }
  private val callback=object:ISlotCallback.Stub(){
   override fun event(s:String?,id:Long,slot:Int,g:Long,name:String?,digest:String?,sent:Long,time:Long,pid:Int,tid:Int,maps:Int,fd:Int){synchronized(lock){
    if(!valid || s!=session || name==null)return
@@ -91,13 +121,18 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
    if(g!=1L)return
    record(mapOf("state" to "REMOTE_$name","request" to id,"slot" to slot,"generation" to g,"remote_ns" to time,"remote_pid" to pid,"remote_tid" to tid,"sent_ns" to sent,"digest" to (digest?:""),"mappings" to maps))
    when(name){
-    "REGISTERED"->{if(local.registered)return;local.registered=true;if(closing){local.closing=true;remote!!.unregisterSlot(session,slot,g)}else wake()}
-    "REGISTER_REJECTED_RELEASED"->{if(id!=0L || local.registered || maps!=0)return;cleanup(slot);close()}
+    "REGISTERED"->{if(local.registered || local.releaseConfirmed)return;local.registered=true;if(closing)advanceClose()else wake()}
+    "REGISTER_REJECTED_RELEASED"->{if(id!=0L || local.registered || local.releaseConfirmed || maps!=0)return;local.releaseConfirmed=true;cleanup(slot);close()}
     "RESULT","FAILED_RUN","FAILED_EXECUTOR","REJECTED"->{
      if(ledger.terminal(id,slot,g,name))scheduled.remove(id)?.cancel(false)
     }
-    "RELEASED"->{if(!dropReleaseForTest && ledger.released(id,slot,g))wake()}
-    "CLOSED"->{if(id!=0L || !local.closing || maps!=0)return;ledger.physicalClosed(slot,g);cleanup(slot);finishClose()}
+    "RELEASED"->{if(!dropReleaseForTest && ledger.released(id,slot,g)){scheduled.remove(id)?.cancel(false);wake()}}
+    "CLOSED"->{
+     if(id!=0L || !local.closing || local.releaseConfirmed || maps!=0)return
+     local.releaseConfirmed=true
+     ledger.activeWork().filter{it.slot==slot && it.generation==g}.forEach{scheduled.remove(it.id)?.cancel(false)}
+     ledger.physicalClosed(slot,g);cleanup(slot);finishClose()
+    }
     "ACCEPTED","RUN_START"->Unit
     else->{ledger.terminal(id,slot,g,"REMOTE_ERROR");close()}
    }
@@ -112,17 +147,23 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
    override fun onNullBinding(n:ComponentName){synchronized(lock){failConnection("NULL_BINDING")}}
   }
   connection=c
-  try{if(!context.bindService(Intent(context,PoolService::class.java),c,Context.BIND_AUTO_CREATE))failConnection("BIND_FAILED")}catch(_:Exception){failConnection("BIND_FAILED")}
+  binding=true
+  try{
+   bound=context.bindService(Intent(context,PoolService::class.java),c,Context.BIND_AUTO_CREATE)
+   if(!bound){connection=null;failConnection("BIND_FAILED")}
+  }catch(_:Exception){bound=false;connection=null;failConnection("BIND_FAILED")}
+  finally{binding=false;advanceClose()}
  }}
  fun offer(data:ByteArray):Long?{val id=ledger.offer(data);wake();return id}
  fun cancel(id:Long){ledger.cancel(id)}
  fun close(){synchronized(lock){
-  if(closing)return
-  closing=true;ledger.close()
-  if(valid && remote!=null){slots.forEach{(id,s)->if(s.registered){s.closing=true;try{remote!!.unregisterSlot(session,id,1)}catch(_:Exception){record(mapOf("state" to "CLOSE_UNCONFIRMED","slot" to id))}}}}
-  else if(slots.isNotEmpty())record(mapOf("state" to "RETAINED_UNCONFIRMED","retained" to slots.size))
-  finishClose()
+  if(!closing){closing=true;ledger.close()}
+  advanceClose()
  }}
+ internal fun pendingTimeouts():Int=synchronized(lock){scheduled.size}
+ internal fun queuedTimeouts():Int=timer.queue.size
+ internal fun workersShutdown():Boolean=executor.isShutdown && timer.isShutdown
+ internal fun localDescriptors():Int=synchronized(lock){slots.size}
  fun snapshot()=ledger.snapshot()
  fun localMappings():Int=synchronized(lock){slots.values.count{it.map!=null}}
  fun isReady():Boolean=synchronized(lock){valid && !closing && slots.size==k && slots.values.all{it.registered}}
