@@ -25,4 +25,13 @@ class RequestLedgerTest {
   assertEquals(2,l.snapshot().logicalFree);assertEquals(2,l.snapshot().physicalFree);assertEquals(0,l.snapshot().queued);assertNull(l.offer(byteArrayOf(1)))
  }
  @Test fun observerFailureAndMissingResultDoNotLeak(){val l=RequestLedger(1,1){throw IllegalStateException()};l.offer(byteArrayOf(1));val w=l.take()!!;assertTrue(l.released(w.id,w.slot,1));assertEquals(1,l.snapshot().logicalFree)}
+ @Test fun failureAndCancelTerminalsHoldPhysicalExecutionUntilAck(){
+  for(state in listOf("FAILED_RUN","FAILED_EXECUTOR","SEND_FAILED","CANCELLED")){
+   val l=RequestLedger(1,1);l.offer(byteArrayOf(1));val w=l.take()!!;l.offer(byteArrayOf(2))
+   assertTrue(l.terminal(w.id,w.slot,w.generation,state));assertFalse(l.terminal(w.id,w.slot,w.generation,state))
+   assertEquals(1,l.snapshot().logicalFree);assertEquals(0,l.snapshot().physicalFree);assertNull(l.take())
+   assertTrue(l.released(w.id,w.slot,w.generation));assertNotNull(l.take())
+  }
+ }
+
 }
