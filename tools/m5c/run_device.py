@@ -18,7 +18,7 @@ def main():
   if required:r.check_returncode()
   return r
  apk=ROOT/'app/build/outputs/apk/debug/app-debug.apk';test=ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
- manifest=dict(time=datetime.datetime.now().astimezone().isoformat(),git_head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),worktree=subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),scope='M5b preparation plus M5c synthetic only; no camera/templates',asset_gate=validate_apk(ROOT,ROOT/'.local/m2/android-assets/m2',test),apks={})
+ manifest=dict(time=datetime.datetime.now().astimezone().isoformat(),git_head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),worktree=subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True),scope=('M5c closeout controlled callbacks plus M5c regression; no camera/templates' if a.closeout else 'M5b preparation plus M5c synthetic only; no camera/templates'),asset_gate=validate_apk(ROOT,ROOT/'.local/m2/android-assets/m2',test),apks={})
  (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
  for path,package in [(apk,'com.faceoslab'),(test,'com.faceoslab.test')]:
   install=adb('install','-r','-t',str(path));
