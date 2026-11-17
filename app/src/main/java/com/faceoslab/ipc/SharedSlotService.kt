@@ -24,6 +24,8 @@ class SharedSlotService:Service(){
  private var busy=false
  private var closing=false
  private var destroyed=false
+ // Local fault injection only; never exposed over AIDL.
+ internal var rejectCloseOverride:((SharedMemory)->Unit)?=null
  private fun allowed()=Binder.getCallingUid()==Process.myUid()
  private fun emit(id:Long,state:String,digest:String="",sent:Long=0,gen:Long=generation){
   val ns=SystemClock.elapsedRealtimeNanos();val pid=Process.myPid();val tid=Process.myTid()
@@ -50,11 +52,30 @@ class SharedSlotService:Service(){
    if(!allowed()){m?.close();return}
    synchronized(lock){
     if(s!=session || destroyed || !ready){m?.close();return}
-    if(m==null || slot!=1 || gen<=lastGeneration || capacity !in 1..SlotContract.CAPACITY || memory!=null || busy || closing){m?.close();emit(0,"REGISTER_REJECTED",gen=gen);return}
-    try{
+    val fresh=slot==1 && gen>lastGeneration && memory==null && map==null && !busy && !closing
+    if(!fresh){
+     try{m?.close();emit(0,"REGISTER_REJECTED",gen=gen)}catch(_:Exception){emit(0,"REGISTER_REJECTED_UNCONFIRMED",gen=gen)}
+     return
+    }
+    // Reserve every fresh attempt, including rejects. A replay can never prove a new slot safe.
+    lastGeneration=gen
+    fun reject(){
+     try{
+      m?.let{val injected=rejectCloseOverride;if(injected==null)it.close()else injected(it)}
+      emit(0,"REGISTER_REJECTED_RELEASED",gen=gen)
+     }catch(e:Exception){
+      // Keep the unconfirmed descriptor reachable; explicit unregister may later close it.
+      memory=m;generation=gen;closing=true
+      emit(0,"REGISTER_REJECTED_UNCONFIRMED",gen=gen)
+     }
+    }
+    if(m==null || capacity !in 1..SlotContract.CAPACITY){reject();return}
+    val read=try{
      if(m.size!=capacity)throw IllegalArgumentException("capacity mismatch")
-     val read=m.mapReadOnly();memory=m;map=read;generation=gen;lastGeneration=gen;emit(0,"REGISTERED")
-    }catch(e:Exception){m.close();emit(0,"REGISTER_REJECTED",gen=gen)}
+     m.mapReadOnly()
+    }catch(e:Exception){reject();return}
+    memory=m;map=read;generation=gen;emit(0,"REGISTERED")
+
    }
   }
   override fun readSlot(s:String?,id:Long,slot:Int,gen:Long,format:String?,w:Int,h:Int,length:Int,delay:Int,sent:Long){

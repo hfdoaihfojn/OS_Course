@@ -1,7 +1,7 @@
 package com.faceoslab.ipc
 
 object SlotContract {
- const val VERSION=1
+ const val VERSION=2
  const val CAPACITY=65536
  const val SLOT=1
  fun valid(format:String,w:Int,h:Int,length:Int,capacity:Int):Boolean {

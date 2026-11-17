@@ -6,7 +6,7 @@ sys.path.insert(0,str(ROOT/'tools/m2'))
 from artifact_guard import validate_apk
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--adb',required=True);p.add_argument('--serial',required=True);p.add_argument('--split',action='store_true');a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--adb',required=True);p.add_argument('--serial',required=True);p.add_argument('--split',action='store_true');p.add_argument('--cleanup',action='store_true');a=p.parse_args()
  out=ROOT/'docs/evidence/m5b'/('device-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S'));out.mkdir(parents=True)
  commands=[]
  def adb(*args,timeout=90):
@@ -22,7 +22,10 @@ def main():
   if digest!=hashlib.sha256(path.read_bytes()).hexdigest():raise ValueError('installed APK mismatch')
   manifest['apks'][package]=digest
  (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
- if a.split:
+ if a.cleanup:
+  adb('shell','am','force-stop','com.faceoslab')
+  suites=[('cleanup','com.faceoslab.M5bCleanupTest',4),('m5b','com.faceoslab.M5bSharedSlotTest',4)]
+ elif a.split:
   adb('shell','am','force-stop','com.faceoslab')
   suites=[('m5b','com.faceoslab.M5bSharedSlotTest',4),('m5a','com.faceoslab.M5aProtocolTest,com.faceoslab.M5aServiceBoundsTest,com.faceoslab.M5aRecoveryTest',5)]
  else:
@@ -35,9 +38,13 @@ def main():
   print(result.decode('utf-8','replace'))
   if ('OK (%d tests)'%count).encode() not in result or b'FAILURES' in result:raise RuntimeError(label+' suite did not pass')
  files=['m5b-roundtrip.json','m5b-timeout.json','m5b-cancel.json','m5b-boundary.json','m5a-protocol-test.json','m5a-recovery-test.json']
+ if a.cleanup:files=['m5b-cleanup-rejected.json','m5b-cleanup-local-failure.json','m5b-cleanup-proof-filter.json','m5b-cleanup-service-failure.json','m5b-roundtrip.json','m5b-timeout.json','m5b-cancel.json','m5b-boundary.json']
  for name in files:
   raw=adb('exec-out','run-as','com.faceoslab','cat','files/'+name);json.loads(raw)
   (out/name).write_bytes(raw)
+ if a.cleanup:
+  from audit_device import audit_boundary
+  (out/'boundary-audit.json').write_text(json.dumps(audit_boundary(json.loads((out/'m5b-boundary.json').read_bytes())),indent=2),encoding='utf-8')
  adb('shell','run-as','com.faceoslab','rm',*['files/'+name for name in files])
  print('Evidence:',out)
 if __name__=='__main__':main()

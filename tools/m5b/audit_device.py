@@ -2,10 +2,35 @@
 import argparse,json,hashlib
 from pathlib import Path
 
+def audit_boundary(rows):
+ def require(ok,why):
+  if not ok:raise ValueError('boundary: '+why)
+ def events(rid,state):return [x for x in rows if x['request']==rid and x['state']==state]
+ registration=[x for x in rows if x['state']=='REGISTERED']
+ require(len(registration)==1,'one accepted registration')
+ reg=registration[0];gen=reg['generation']
+ rejected=[x for x in rows if x['state'] in ('REGISTER_REJECTED','REGISTER_REJECTED_RELEASED')]
+ require(len(rejected)==1 and rejected[0]['event_ns']<reg['event_ns'] and rejected[0]['mappings']==0,'capacity mismatch must reject before mapping')
+ require(len(events(1,'STALE_SLOT'))==1 and events(1,'STALE_SLOT')[0]['generation']!=gen,'old generation rejection')
+ for rid,label in [(2,'overflow dimensions'),(3,'unknown format'),(4,'over capacity')]:
+  no=events(rid,'REJECTED');rel=events(rid,'RELEASED')
+  require(len(no)==1 and len(rel)==1 and no[0]['event_ns']<=rel[0]['event_ns'],'rejection/idle release '+label)
+  require(no[0]['generation']==gen and rel[0]['generation']==gen,'generation '+label)
+ for rid in [1,2,3,4,6]:require(not any(x['request']==rid and x['state'] in ('ACCEPTED','READING','RESULT') for x in rows),'invalid request accepted '+str(rid))
+ for rid in [1,6]:require(not events(rid,'RELEASED'),'invalid request freed active or stale slot '+str(rid))
+ active=events(5,'READING');release=events(5,'RELEASED');busy=[x for x in rows if x['request']==6 and x['state'] in ('BUSY','NOT_ACCEPTED')]
+ require(len(active)==1 and len(release)==1 and len(busy)==1,'active read/busy/release count')
+ require(active[0]['event_ns']<=busy[0]['event_ns']<=release[0]['event_ns'],'busy must occur during physical read')
+ require(all(x['generation']==gen for x in active+release+busy),'busy generation binding')
+ closed=[x for x in rows if x['state']=='CLOSED' and x['generation']==gen]
+ require(bool(closed) and all(x['mappings']==0 and x['event_ns']>=release[0]['event_ns'] for x in closed),'close only after physical release')
+ return dict(capacity_mismatch=True,overflow=True,unknown_format=True,stale_generation=True,busy_no_release=True)
+
 def audit(folder):
  def read(n):return json.loads((folder/n).read_text(encoding='utf-8'))
  def require(ok,why):
   if not ok:raise ValueError(why)
+ boundary=audit_boundary(read('m5b-boundary.json'))
  rows=read('m5b-roundtrip.json');results=[r for r in rows if r['state']=='RESULT'];closed=[r for r in rows if r['state']=='CLOSED']
  require(len(results)==80 and len(closed)==20,'fixture count')
  sizes=[1,31*17,16*8*4,65536]
@@ -32,7 +57,7 @@ def audit(folder):
  proto=read('m5a-protocol-test.json')['events']
  for x in proto:
   if x['state']=='ACCEPTED':require(x['sent_ns']==next(y['sent_ns'] for y in proto if y['state']=='SENT' and y['id']==x['id']),'M5a SENT mismatch')
- return dict(pass_audit=True,synthetic_results=len(results),registrations_closed=len(closed),client_pid=next(x['pid'] for x in rows if x['state']=='SENT'),service_pid=results[0]['pid'],worker_tids=sorted(set(x['tid'] for x in results)),service_fd_samples=[x['fd_count'] for x in closed],scope='split runs; not combined pass or long-term leak proof')
+ return dict(pass_audit=True,boundary=boundary,synthetic_results=len(results),registrations_closed=len(closed),client_pid=next(x['pid'] for x in rows if x['state']=='SENT'),service_pid=results[0]['pid'],worker_tids=sorted(set(x['tid'] for x in results)),service_fd_samples=[x['fd_count'] for x in closed],scope='split runs; not combined pass or long-term leak proof')
 
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('folder',type=Path);a=p.parse_args();print(json.dumps(audit(a.folder),indent=2))

@@ -25,6 +25,25 @@ class SharedSlotClient(context:Context,private val observer:(SlotEvent)->Unit){
  private var state="NEW"
  private var disconnectRequested=false
  internal var dropReleaseForTest=false
+ internal var declaredCapacityForTest:Int?=null
+ internal var cleanupCheckpoint:((String)->Unit)?=null
+ private val registrationProof=RegistrationProof()
+ private var remoteReleaseConfirmed=false
+ private fun cleanupConfirmed():Boolean {
+  check(remoteReleaseConfirmed)
+  try{
+   mapping?.let{cleanupCheckpoint?.invoke("UNMAP");SharedMemory.unmap(it);mapping=null}
+   memory?.let{cleanupCheckpoint?.invoke("CLOSE_FD");it.close();memory=null}
+   ownership=SlotOwnership();state="READY";local("LOCAL_RELEASED");return true
+  }catch(e:Exception){
+   ownership.quarantine();state="LOCAL_CLEANUP_FAILED"
+   val now=SystemClock.elapsedRealtimeNanos()
+   notify(SlotEvent(session,0,generation,"LOCAL_CLEANUP_FAILED",e.javaClass.simpleName+":"+e.message,0,now,Process.myPid(),Process.myTid(),if(mapping==null)0 else 1,-1))
+   return false
+  }
+ }
+ fun retryConfirmedCleanup(){synchronized(lock){check(state=="LOCAL_CLEANUP_FAILED" && remoteReleaseConfirmed);if(cleanupConfirmed() && disconnectRequested)unbindSafe()}}
+ fun localDescriptors():Int=synchronized(lock){if(memory==null)0 else 1}
  private fun notify(e:SlotEvent){try{observer(e)}catch(ex:Exception){android.util.Log.w("FaceOSSlot","observer failed",ex)}}
  private fun local(name:String,id:Long=0,sent:Long=0){val now=SystemClock.elapsedRealtimeNanos();notify(SlotEvent(session,id,generation,name,"",sent,now,Process.myPid(),Process.myTid(),if(mapping==null)0 else 1,-1,now))}
  private fun quarantine(name:String){ownership.quarantine();if(state!="CLOSING")state="QUARANTINED";local(name,ownership.request)}
@@ -41,19 +60,23 @@ class SharedSlotClient(context:Context,private val observer:(SlotEvent)->Unit){
     }else{
      if(gen!=generation)return
      when(name){
-      "REGISTERED"->{if(state=="REGISTERING")state="FREE"}
+      "REGISTERED"->{registrationProof.accepted(gen);if(state=="REGISTERING")state="FREE"}
+      "REGISTER_REJECTED_RELEASED"->{
+       if(!registrationProof.consumeRejected(gen,id,maps))return
+       remoteReleaseConfirmed=true;cleanupConfirmed()
+      }
       "RELEASED"->{if(dropReleaseForTest)return;if(!ownership.release(id))return;if(state=="IN_FLIGHT")state="FREE"}
       "CLOSED"->{
        // Service promises no task can read, all service mappings/FDs closed.
        if(state!="CLOSING" || maps!=0)return
-       mapping?.let{SharedMemory.unmap(it)};mapping=null;memory?.close();memory=null;state="READY";ownership=SlotOwnership()
+       remoteReleaseConfirmed=true;cleanupConfirmed()
       }
       "RESULT","READING","ACCEPTED"->{if(id!=ownership.request || !ownership.occupied)return}
       else->{ownership.quarantine();if(state!="CLOSING")state="QUARANTINED"}
      }
     }
     notify(SlotEvent(session,id,gen,name,digest?:"",sent,time,pid,tid,maps,fd))
-    if(name=="CLOSED" && disconnectRequested)unbindSafe()
+    if(name in setOf("CLOSED","REGISTER_REJECTED_RELEASED") && disconnectRequested && memory==null && mapping==null)unbindSafe()
    }
   }}
   val conn=object:ServiceConnection{
@@ -70,8 +93,8 @@ class SharedSlotClient(context:Context,private val observer:(SlotEvent)->Unit){
   val m=SharedMemory.create("faceos-m5b-$session",capacity)
   try{val buf=m.mapReadWrite();mapping=buf;check(m.setProtect(OsConstants.PROT_READ));memory=m}
   catch(e:Exception){mapping?.let{SharedMemory.unmap(it)};mapping=null;m.close();throw e}
-  generation++;ownership=SlotOwnership();state="REGISTERING"
-  try{remote!!.registerSlot(session,1,generation,m,capacity)}catch(_:Exception){quarantine("REGISTER_SEND_FAILED")}
+  generation++;registrationProof.begin(generation);remoteReleaseConfirmed=false;ownership=SlotOwnership();state="REGISTERING"
+  try{remote!!.registerSlot(session,1,generation,m,declaredCapacityForTest?:capacity)}catch(_:Exception){quarantine("REGISTER_SEND_FAILED")}
   val gen=generation;handler.postDelayed({synchronized(lock){if(generation==gen && state=="REGISTERING")quarantine("REGISTER_TIMEOUT")}},2000)
  }}
  fun submit(data:ByteArray,format:String="BYTES",width:Int=data.size,height:Int=1,delayMs:Int=0,timeoutMs:Long=2000):Long=synchronized(lock){

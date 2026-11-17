@@ -66,17 +66,17 @@ class M5bSharedSlotTest {
   assertTrue(ctx.bindService(Intent(ctx,SharedSlotService::class.java),conn,Context.BIND_AUTO_CREATE));assertTrue(latch.await(10,TimeUnit.SECONDS));val s=remote!!
   val m=SharedMemory.create("faceos-m5b-boundary",128);val map=m.mapReadWrite()
   try{
-   s.hello(1,session,cb);e.await("READY")
-   s.registerSlot(session,1,1,m,129);e.await("REGISTER_REJECTED")
-   s.registerSlot(session,1,1,m,128);e.await("REGISTERED")
+   s.hello(SlotContract.VERSION,session,cb);e.await("READY")
+   s.registerSlot(session,1,1,m,129);e.await("REGISTER_REJECTED_RELEASED")
+   s.registerSlot(session,1,2,m,128);e.await("REGISTERED")
    fun send(id:Long,gen:Long,fmt:String,w:Int,h:Int,len:Int,delay:Int=0){s.readSlot(session,id,1,gen,fmt,w,h,len,delay,SystemClock.elapsedRealtimeNanos())}
    send(1,99,"BYTES",1,1,1);e.await("STALE_SLOT",1)
-   send(2,1,"F32",Int.MAX_VALUE,Int.MAX_VALUE,4);e.await("REJECTED",2);e.await("RELEASED",2)
-   send(3,1,"RGB?",1,1,1);e.await("REJECTED",3);e.await("RELEASED",3)
-   send(4,1,"BYTES",129,1,129);e.await("REJECTED",4);e.await("RELEASED",4)
-   send(5,1,"BYTES",128,1,128,500);e.await("READING",5)
-   send(6,1,"BYTES",1,1,1);e.await("NOT_ACCEPTED",6)
-   s.unregisterSlot(session,1,1);e.await("RELEASED",5);e.await("CLOSED")
+   send(2,2,"F32",Int.MAX_VALUE,Int.MAX_VALUE,4);e.await("REJECTED",2);e.await("RELEASED",2)
+   send(3,2,"RGB?",1,1,1);e.await("REJECTED",3);e.await("RELEASED",3)
+   send(4,2,"BYTES",129,1,129);e.await("REJECTED",4);e.await("RELEASED",4)
+   send(5,2,"BYTES",128,1,128,500);e.await("READING",5)
+   send(6,2,"BYTES",1,1,1);e.await("NOT_ACCEPTED",6)
+   s.unregisterSlot(session,1,2);e.await("RELEASED",5);e.await("CLOSED")
    assertFalse(e.all.any{it.requestId==6L&&it.state=="RELEASED"})
   }finally{SharedMemory.unmap(map);m.close();ctx.unbindService(conn);save("boundary",e)}
  }
