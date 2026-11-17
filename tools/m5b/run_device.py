@@ -22,7 +22,8 @@ def main():
   if digest!=hashlib.sha256(path.read_bytes()).hexdigest():raise ValueError('installed APK mismatch')
   manifest['apks'][package]=digest
  (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
- classes='com.faceoslab.M5bSharedSlotTest,com.faceoslab.M5aProtocolTest,com.faceoslab.M5aServiceBoundsTest,com.faceoslab.M5aRecoveryTest'
+ adb('shell','am','start','-W','-n','com.faceoslab/.MainActivity')
+ classes='com.faceoslab.M5bDeviceSuite'
  result=adb('shell','am','instrument','-w','-r','-e','class',classes,'com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner')
  (out/'instrumentation.txt').write_bytes(result)
  (out/'ipc-logcat.txt').write_bytes(adb('logcat','-d','-v','threadtime','-s','FaceOSIPC:I','FaceOSSlot:I','*:S'))
