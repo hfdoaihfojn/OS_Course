@@ -3,7 +3,7 @@ from pathlib import Path
 from calibrate_sequences import compare,sha,encoded,ROOT
 
 def fixture(base):
- plan_raw=(ROOT/'docs/models/m4-calibration-candidates-proposal.json').read_bytes()
+ plan_raw=(ROOT/'docs/models/m4-calibration-candidates-approved.json').read_bytes()
  source=json.loads((ROOT/'docs/evidence/m4/storage-device-20261116-190344/synthetic-capture.json').read_bytes())
  pre=dict(plan_sha256=sha(plan_raw),synthetic_only=True,split='calibration',excluded_sessions=['old-development-session'],excluded_source_groups=['dev-photo-A'],enrollment_reference='synthetic-enrollment-only',enrollment_session='synthetic-enrollment-session',slots=[])
  entries=[];template=str(uuid.uuid4())
@@ -73,3 +73,7 @@ class SequenceCalibrationTest(unittest.TestCase):
   p=json.loads(self.pre);p['enrollment_session']=None;p['enrollment_attestation']={'kind':'user-confirmation-camera-session-unrecorded','reference':'synthetic-attestation','unchanged_template':True,'registered_before_queries':True};self.pre=encoded(p);self.b['preassignment_sha256']=sha(self.pre)
   for i in range(30):self.mutate(i,'truth',lambda d:d.update(enrollment_session=None))
   r=self.runcompare();self.assertFalse(r['enrollment_camera_session_recorded']);self.assertFalse(r['enrollment_chronology_machine_verified']);self.assertFalse(r['production_approved'])
+
+ def test_semantically_equal_reformat_is_not_approved_bytes(self):
+  self.plan=encoded(json.loads(self.plan))
+  with self.assertRaisesRegex(ValueError,'approved candidate artifact'):self.runcompare()

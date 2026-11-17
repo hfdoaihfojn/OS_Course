@@ -22,6 +22,9 @@ def bound_read(base,entry,key):
  return raw
 
 def compare(bundle,base,plan_raw,plan_sha,pre_raw,pre_sha,*,allow_synthetic=False):
+ from approved_candidates import load
+ approved_raw,approved_sha=load()
+ if plan_sha!=approved_sha or plan_raw!=approved_raw:raise ValueError('not the approved candidate artifact')
  if sha(plan_raw)!=plan_sha or sha(pre_raw)!=pre_sha:raise ValueError('external freeze mismatch')
  plan=json.loads(plan_raw);pre=json.loads(pre_raw)
  if plan['status']!='approved-for-calibration-comparison-only' or pre['plan_sha256']!=plan_sha or bundle['preassignment_sha256']!=pre_sha:raise ValueError('unapproved or mismatched plan')

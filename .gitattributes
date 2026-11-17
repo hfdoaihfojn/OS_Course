@@ -11,3 +11,7 @@
 
 /docs/evidence/m4/** -text
 /app/src/test/resources/m4/** -text
+
+/docs/models/m4-calibration-candidates-approved.json -text
+/docs/models/m4-calibration-candidates-approved.sha256 text eol=lf
+/docs/evidence/m5a/** -text

@@ -1,0 +1,61 @@
+{
+  "schema": "m4-calibration-candidate-proposal-v1",
+  "status": "approved-for-calibration-comparison-only",
+  "based_on_development_sha256": "07a751bbefaa5a0171282b51c661eed86612874da8992959127615c72b85ec04",
+  "model_lock_sha256": "2299e9d4deed778968d87022d058b9362d20c84e1221b5b2d84b503685afa7e3",
+  "collection_plan_sha256": "450d5a5d97bd6d7a61e6750b18c04cbf0bb0ea5b229c86b9aa8fa16e0ef17c89",
+  "identity_thresholds": [
+    0.4,
+    0.45,
+    0.5,
+    0.55,
+    0.6,
+    0.65
+  ],
+  "pad_live_thresholds": [
+    0.9,
+    0.95,
+    0.99
+  ],
+  "pad_attack_thresholds": [
+    0.1,
+    0.2,
+    0.3
+  ],
+  "pad_temporal_proposed": {
+    "samples": 3,
+    "max_gap_ms": 1500,
+    "window_ms": 3000
+  },
+  "observation_rules_already_approved": {
+    "window_ms": 15000,
+    "stable_frames": 3,
+    "stable_ms": 1000,
+    "max_gap_ms": 1500
+  },
+  "identity_scope": "one enrolled identity only; multi-candidate margin not identifiable and no production approval",
+  "margin": {
+    "value": null,
+    "status": "not calibrated; do not emit loadable production policy"
+  },
+  "selection_unit": "presentation sequence, not max/mean cosine",
+  "ranking_proposed": [
+    "ever unsafe acceptance attempts (known wrong, unknown accepted, screen ever PAD live)",
+    "known attempts without stable correct result + live PAD attempts without live evidence",
+    "no-decision attempt count",
+    "canonical candidate JSON for deterministic tie; never claim tie proves one candidate superior"
+  ],
+  "requirements": [
+    "30 distinct calibration attempts, 10 per group, retained truncations and failures",
+    "capture/mapping/truth/model/contract hashes cross-checked",
+    "calibration sessions and photo B source distinct from development; test untouched",
+    "no silent replacement of failed or incomplete attempts",
+    "actual enrollment provenance verified before identity labels bind",
+    "legacy scalar identity calibration path must not be used for these sequences"
+  ],
+  "candidate_combinations": 54,
+  "production_approved": false,
+  "threshold_activation_allowed": false,
+  "secure_enrollment_ui": false,
+  "approval": "2026-11-16 user: 同意候选方案，仅用于标定比较"
+}

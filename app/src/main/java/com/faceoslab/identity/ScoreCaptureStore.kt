@@ -13,7 +13,6 @@ object ScoreCaptureStore {
   val mappingRoot=File(context.filesDir,"m4-private-maps");check(mappingRoot.exists() || mappingRoot.mkdirs())
   val mapping=JSONObject().put("schema","m4-candidate-map-v1").put("camera_session",cameraSession).put("candidates",JSONObject(candidateMap))
   val mappingFile=File(mappingRoot,"$fileId.json")
-  java.io.FileOutputStream(mappingFile).use{it.write(mapping.toString().toByteArray(Charsets.UTF_8));it.fd.sync()}
   val assets=JSONObject()
   for(path in listOf("m3/spec.json","m4/edgeface_xxs.json","m4/minifas_v2.json")) assets.put(path,JSONObject(context.assets.open(path).bufferedReader().use{it.readText()}))
   val array=JSONArray()
@@ -22,6 +21,6 @@ object ScoreCaptureStore {
   if(captureEndMs!=null){require(captureEndMs>=0 && rows.all{it.elapsedMs<=captureEndMs});data.put("capture_end_ms",captureEndMs).put("end_time_basis","capture-stop-relative")}
   val dest=File(root,"$fileId.json");check(!dest.exists())
   val temp=File(root,"$fileId.tmp")
-  try {java.io.FileOutputStream(temp).use{it.write(data.toString().toByteArray(Charsets.UTF_8));it.fd.sync()};check(temp.renameTo(dest));return dest}finally{temp.delete()}
+  return CapturePairPublisher.publish(mappingFile,temp,dest,mapping.toString().toByteArray(Charsets.UTF_8),data.toString().toByteArray(Charsets.UTF_8))
  }
 }
