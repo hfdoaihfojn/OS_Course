@@ -1,0 +1,94 @@
+package com.faceoslab.ipc
+
+import android.app.Service
+import android.content.Intent
+import android.os.*
+import android.os.Process
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.concurrent.*
+
+/** M5c deterministic consumer. Bounded two-worker engine; never runs work on Binder threads. */
+class PoolService:Service() {
+ companion object { const val VERSION=3; private val rejected=CloseQuarantine<SharedMemory>() }
+ private class Slot(val memory:SharedMemory,val map:ByteBuffer,val generation:Long) {
+  var request=0L;var busy=false;var closing=false;var unmapped=false
+ }
+ private val lock=Any()
+ private val slots=mutableMapOf<Int,Slot>()
+ private val lastGen=LongArray(2)
+ private val worker=ThreadPoolExecutor(2,2,0L,TimeUnit.MILLISECONDS,ArrayBlockingQueue(2),{r->Thread(r,"faceos-pool-consumer")},ThreadPoolExecutor.AbortPolicy())
+ private var session:String?=null
+ private var callback:ISlotCallback?=null
+ private var ready=false
+ private var destroyed=false
+ internal var executeOverride:((Runnable)->Unit)?=null
+ private fun allowed()=Binder.getCallingUid()==Process.myUid()
+ private fun emit(id:Long,slot:Int,gen:Long,state:String,sent:Long=0,digest:String="") {
+  val ns=SystemClock.elapsedRealtimeNanos();val pid=Process.myPid();val tid=Process.myTid()
+  val maps=if(slots[slot]?.unmapped==false)1 else 0
+  android.util.Log.i("FaceOSPool","session=$session request=$id slot=$slot generation=$gen state=$state ns=$ns pid=$pid tid=$tid maps=$maps")
+  try{callback?.event(session,id,slot,gen,state,digest,sent,ns,pid,tid,maps,-1)}catch(_:Exception){}
+ }
+ private fun dispose(slot:Int,s:Slot) {
+  check(!s.busy)
+  try {
+   check(rejected.retry{it.close()})
+   if(!s.unmapped){SharedMemory.unmap(s.map);s.unmapped=true}
+   s.memory.close();slots.remove(slot);emit(0,slot,s.generation,"CLOSED")
+  }catch(_:Exception){s.closing=true;emit(0,slot,s.generation,"CLOSE_FAILED")}
+ }
+ private val control=object:ISlotControl.Stub(){
+  override fun hello(version:Int,s:String?,cb:ISlotCallback?) {
+   if(!allowed() || s==null || s.length!=36 || cb==null)return
+   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;ready=version==VERSION;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
+  }
+  override fun registerSlot(s:String?,slot:Int,g:Long,m:SharedMemory?,cap:Int) {
+   synchronized(lock){
+    if(!allowed() || s!=session || !ready || destroyed){m?.let{rejected.closeOrRetain(it){x->x.close()}};return}
+    val fresh=slot in 1..2 && g>lastGen[slot-1] && slots[slot]==null && rejected.size()==0
+    if(!fresh){m?.let{rejected.closeOrRetain(it){x->x.close()}};emit(0,slot,g,"REGISTER_REJECTED_UNCONFIRMED");return}
+    lastGen[slot-1]=g
+    val map=try{require(m!=null && cap in 1..65536 && m.size==cap);m.mapReadOnly()}catch(_:Exception){
+     val safe=m==null || rejected.closeOrRetain(m){it.close()}
+     emit(0,slot,g,if(safe)"REGISTER_REJECTED_RELEASED" else "REGISTER_REJECTED_UNCONFIRMED");return
+    }
+    slots[slot]=Slot(m!!,map,g);emit(0,slot,g,"REGISTERED")
+   }
+  }
+  override fun readSlot(s:String?,id:Long,slot:Int,g:Long,format:String?,w:Int,h:Int,len:Int,delay:Int,sent:Long) {
+   synchronized(lock){
+    if(!allowed() || s!=session || !ready || destroyed)return
+    val entry=slots[slot]
+    if(entry==null || entry.generation!=g){emit(id,slot,g,"STALE_SLOT",sent);return}
+    if(entry.busy || entry.closing || id<=entry.request){emit(id,slot,g,"NOT_ACCEPTED",sent);return}
+    entry.request=id
+    if(id<=0 || delay !in 0..500 || format==null || !SlotContract.valid(format,w,h,len,entry.memory.size)){
+     emit(id,slot,g,"REJECTED",sent);emit(id,slot,g,"RELEASED",sent);return
+    }
+    entry.busy=true;emit(id,slot,g,"ACCEPTED",sent)
+    val task=Runnable{
+     var result="RESULT";var digest=""
+     try{
+      synchronized(lock){emit(id,slot,g,"RUN_START",sent)}
+      if(delay>0)Thread.sleep(delay.toLong())
+      val data=ByteArray(len);entry.map.duplicate().apply{position(0);limit(len);get(data)}
+      digest=MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it)}
+     }catch(_:Exception){result="FAILED_RUN"}
+     finally{synchronized(lock){entry.busy=false;emit(id,slot,g,result,sent,digest);emit(id,slot,g,"RELEASED",sent);if(entry.closing || destroyed)dispose(slot,entry)}}
+    }
+    try{val injected=executeOverride;if(injected==null)worker.execute(task)else injected(task)}
+    catch(_:Exception){entry.busy=false;emit(id,slot,g,"FAILED_EXECUTOR",sent);emit(id,slot,g,"RELEASED",sent)}
+   }
+  }
+  override fun unregisterSlot(s:String?,slot:Int,g:Long){synchronized(lock){
+   if(!allowed() || s!=session)return
+   val entry=slots[slot]
+   if(entry==null || entry.generation!=g){emit(0,slot,g,"STALE_SLOT");return}
+   entry.closing=true;if(!entry.busy)dispose(slot,entry)
+  }}
+ }
+ override fun onBind(intent:Intent)=control
+ override fun onUnbind(intent:Intent):Boolean{synchronized(lock){slots.toMap().forEach{(id,s)->s.closing=true;if(!s.busy)dispose(id,s)}};return false}
+ override fun onDestroy(){synchronized(lock){destroyed=true;slots.toMap().forEach{(id,s)->s.closing=true;if(!s.busy)dispose(id,s)}};worker.shutdown();super.onDestroy()}
+}
