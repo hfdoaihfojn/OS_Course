@@ -47,7 +47,7 @@ class PoolService:Service() {
  private val control=object:ISlotControl.Stub(){
   override fun hello(version:Int,s:String?,cb:ISlotCallback?) {
    if(!allowed() || s==null || s.length!=36 || cb==null)return
-   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;rgb=version==RgbSlot.VERSION && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
+   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;rgb=version==RgbSlot.VERSION && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
   }
   override fun registerSlot(s:String?,slot:Int,g:Long,m:SharedMemory?,cap:Int) {
    synchronized(lock){

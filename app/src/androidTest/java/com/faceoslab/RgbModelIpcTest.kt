@@ -20,38 +20,26 @@ class RgbModelIpcTest {
   while(!predicate() && System.nanoTime()<deadline)Thread.sleep(10)
   assertTrue(label,predicate())
  }
- @Test fun compareNamedOutputsAcrossProcessesAndM2Reference(){
+ private fun forEachImage(action:(Rgb,JSONObject?)->Unit){
   val inst=InstrumentationRegistry.getInstrumentation()
   val ctx=inst.targetContext
   fun read(name:String)=inst.context.assets.open("m2/$name").use{it.readBytes()}
   val suite=JSONObject(read("suite.json").toString(Charsets.UTF_8))
   val cases=suite.getJSONArray("cases")
-  val events=CopyOnWriteArrayList<Map<String,Any>>()
-  val gateway=PoolGateway.rgbVerification(ctx,events::add)
-  val reports=JSONArray()
-  val resources=JSONArray()
-  fun sample(stage:String){resources.put(JSONObject().put("stage",stage).put("pss_kib",Debug.getPss()).put("native_bytes",Debug.getNativeHeapAllocatedSize()).put("fds",File("/proc/self/fd").list()?.size).put("threads",File("/proc/self/task").list()?.size))}
-  gateway.timeoutMs=45000
-  fun seen(state:String,id:Long)=events.any{it["state"]==state && it["request"]==id}
-  sample("before_bind")
-  gateway.bind()
-  try{
-   waitFor("RGB READY"){gateway.isReady()}
-   val servicePid=events.first{it["state"]=="REMOTE_READY"}["remote_pid"]
-   assertNotEquals(android.os.Process.myPid(),servicePid)
-   RgbProbeEngine(ctx).use{local->
-    fun compare(image:Rgb,reference:JSONObject?){
-     val id=gateway.offerRgb(image.bytes,image.width,image.height)!!
-     waitFor("request $id completed"){seen("PHYSICAL_RELEASED",id)}
-     val row=events.single{it["state"]=="REMOTE_RESULT" && it["request"]==id}
-     assertEquals(servicePid,row["remote_pid"]);assertTrue(seen("RESULT",id))
-     val remote=JSONObject(row["digest"] as String)
-     val actual=local.run(image)
-     val expected=JSONObject(actual.signature())
-     assertEquals(expected.keys().asSequence().toSet(),remote.keys().asSequence().toSet())
-     assertEquals(11,actual.tensors.size)
-     expected.keys().forEach{name->assertEquals(name,expected.get(name),remote.get(name))}
-     val item=JSONObject().put("id",id).put("w",image.width).put("h",image.height).put("local",expected).put("remote",remote)
+    val models=listOf("scrfd_500m_kps","edgeface_xxs","minifas_v2")
+    for(id in models){
+     val c=(0 until cases.length()).map{cases.getJSONObject(it)}.first{it.getString("model")==id && it.has("image_file") && (id!="minifas_v2" || it.getJSONArray("bbox").getInt(0)==120)}
+     action(Rgb(c.getInt("width"),c.getInt("height"),read(c.getString("image_file"))),c)
+    }
+    action(Rgb(720,1280,ByteArray(RgbSlot.CAPACITY){(it*13).toByte()}),null)
+ }
+ @Test fun localReferences(){
+  val inst=InstrumentationRegistry.getInstrumentation();val ctx=inst.targetContext
+  fun read(name:String)=inst.context.assets.open("m2/$name").use{it.readBytes()}
+  val suite=JSONObject(read("suite.json").toString(Charsets.UTF_8));val reports=JSONArray()
+  RgbProbeEngine(ctx).use{model->forEachImage{image,reference->
+   val actual=model.run(image);assertEquals(11,actual.tensors.size)
+   val item=JSONObject().put("local",JSONObject(actual.signature()))
      if(reference!=null){
       val outputs=reference.getJSONArray("outputs");var maximum=0.0
       for(i in 0 until outputs.length()){
@@ -64,14 +52,45 @@ class RgbModelIpcTest {
       }
       item.put("golden",reference.getString("id")).put("max_abs",maximum)
      }
+   reports.put(item)
+  }}
+  File(ctx.filesDir,"m5c-rgb-local.json").writeText(reports.toString())
+ }
+ @Test fun compareNamedOutputsAcrossProcessesAndM2Reference(){
+  val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+  val saved=JSONArray(File(ctx.filesDir,"m5c-rgb-local.json").readText())
+  assertEquals(4,saved.length())
+  val events=CopyOnWriteArrayList<Map<String,Any>>()
+  val gateway=PoolGateway.rgbVerification(ctx,events::add)
+  val reports=JSONArray()
+  val resources=JSONArray()
+  fun sample(stage:String){resources.put(JSONObject().put("stage",stage).put("pss_kib",Debug.getPss()).put("native_bytes",Debug.getNativeHeapAllocatedSize()).put("fds",File("/proc/self/fd").list()?.size).put("threads",File("/proc/self/task").list()?.size))}
+  gateway.timeoutMs=45000
+  fun seen(state:String,id:Long)=events.any{it["state"]==state && it["request"]==id}
+  sample("before_bind")
+  val foreground=androidx.test.core.app.ActivityScenario.launch(com.faceoslab.ipc.IpcTestActivity::class.java)
+  foreground.onActivity{it.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
+  gateway.bind()
+  try{
+   waitFor("RGB READY"){gateway.isReady()}
+   val servicePid=events.first{it["state"]=="REMOTE_READY"}["remote_pid"]
+   assertNotEquals(android.os.Process.myPid(),servicePid)
+   run {
+    fun compare(image:Rgb,reference:JSONObject?){
+     val id=gateway.offerRgb(image.bytes,image.width,image.height)!!
+     waitFor("request $id completed"){seen("PHYSICAL_RELEASED",id)}
+     val row=events.single{it["state"]=="REMOTE_RESULT" && it["request"]==id}
+     assertEquals(servicePid,row["remote_pid"]);assertTrue(seen("RESULT",id))
+     val remote=JSONObject(row["digest"] as String)
+     val item=saved.getJSONObject(reports.length());val expected=item.getJSONObject("local")
+     assertEquals(expected.keys().asSequence().toSet(),remote.keys().asSequence().toSet())
+     assertEquals(12,expected.length())
+     expected.keys().forEach{name->assertEquals(name,expected.get(name),remote.get(name))}
+     item.put("id",id).put("w",image.width).put("h",image.height).put("remote",remote)
+     if(reference!=null)assertEquals(reference.getString("id"),item.getString("golden"))
      reports.put(item);sample("request_$id")
     }
-    val models=listOf("scrfd_500m_kps","edgeface_xxs","minifas_v2")
-    for(id in models){
-     val c=(0 until cases.length()).map{cases.getJSONObject(it)}.first{it.getString("model")==id && it.has("image_file") && (id!="minifas_v2" || it.getJSONArray("bbox").getInt(0)==120)}
-     compare(Rgb(c.getInt("width"),c.getInt("height"),read(c.getString("image_file"))),c)
-    }
-    compare(Rgb(720,1280,ByteArray(RgbSlot.CAPACITY){(it*13).toByte()}),null)
+    forEachImage(::compare)
     val frame=ByteArray(320*240*3){(it*7).toByte()}
     val first=gateway.offerRgb(frame,320,240)!!;val last=first+8
     repeat(8){gateway.offerRgb(frame,320,240)}
@@ -83,7 +102,7 @@ class RgbModelIpcTest {
   } finally {
    gateway.close()
    try{waitFor("UNBOUND"){events.any{it["state"]=="UNBOUND"}};sample("closed")}
-   finally{File(ctx.filesDir,"m5c-rgb-k1.json").writeText(JSONObject().put("cases",reports).put("resources",resources).put("events",JSONArray(events.map{JSONObject(it)})).toString())}
+   finally{foreground.close();File(ctx.filesDir,"m5c-rgb-k1.json").writeText(JSONObject().put("cases",reports).put("resources",resources).put("events",JSONArray(events.map{JSONObject(it)})).toString())}
   }
   assertEquals(1,gateway.snapshot().physicalFree);assertEquals(1,gateway.snapshot().logicalFree);assertEquals(0,gateway.localMappings())
  }

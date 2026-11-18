@@ -32,7 +32,7 @@ def main():
  adb('shell','am','start','-W','-n','com.faceoslab/.MainActivity')
  results={}
  suites=[('closeout','com.faceoslab.M5cCloseTest',4),('m5c','com.faceoslab.M5cPoolTest',4)] if a.closeout else [('preparation','com.faceoslab.M5bCleanupTest',5),('m5c','com.faceoslab.M5cPoolTest',4)]
- if a.rgb_k1:suites=[('rgb','com.faceoslab.RgbModelIpcTest',1),('m5c','com.faceoslab.M5cPoolTest',4)]
+ if a.rgb_k1:suites=[('rgb-local','com.faceoslab.RgbModelIpcTest#localReferences',1),('rgb','com.faceoslab.RgbModelIpcTest#compareNamedOutputsAcrossProcessesAndM2Reference',1),('m5c','com.faceoslab.M5cPoolTest',4)]
  for label,classes,count in suites:
   raw=adb('shell','am','instrument','-w','-r','-e','class',classes,'com.faceoslab.test/androidx.test.runner.AndroidJUnitRunner').stdout
   (out/(label+'-instrumentation.txt')).write_bytes(raw);print(raw.decode('utf-8','replace'),flush=True)
@@ -41,7 +41,7 @@ def main():
  (out/'logcat.txt').write_bytes(adb('logcat','-d','-v','threadtime','-s','FaceOSSlot:I','FaceOSPool:I','FaceOSRgb:I','*:S').stdout)
  files=['m5b-cleanup-'+n+'.json' for n in ['rejected','local-failure','proof-filter','service-failure','nonfresh']]+['m5c-'+n+'.json' for n in ['k1','k2','missing-ack','close-race','executor-local']]
  if a.closeout:files=['m5c-close-'+n+'.json' for n in ['pending-registration','local-failure','bind-failure','no-result']]+['m5c-'+n+'.json' for n in ['k1','k2','missing-ack','close-race','executor-local']]
- if a.rgb_k1:files=['m5c-rgb-k1.json']+['m5c-'+n+'.json' for n in ['k1','k2','missing-ack','close-race','executor-local']]
+ if a.rgb_k1:files=['m5c-rgb-local.json','m5c-rgb-k1.json']+['m5c-'+n+'.json' for n in ['k1','k2','missing-ack','close-race','executor-local']]
  backed=[]
  for name in files:
   r=adb('exec-out','run-as','com.faceoslab','cat','files/'+name,required=False)
