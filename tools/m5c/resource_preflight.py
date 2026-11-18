@@ -59,6 +59,11 @@ def run(adb, serial, out):
     for i in range(1,4):
         folder = out/f'round-{i}'
         folder.mkdir()
+        # Each finished instrumentation can drop the app out of the foreground.
+        launch=shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
+        (folder/'foreground-start.txt').write_bytes(launch)
+        if b'Status: ok' not in launch:
+            raise ValueError('foreground precondition failed')
         snapshot(folder,'before')
         battery=(folder/'battery-before.txt').read_text()
         if not re.search(r'(USB|AC) powered: true',battery):
