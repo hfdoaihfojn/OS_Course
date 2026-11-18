@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -15,7 +16,7 @@ PACKAGE = 'com.faceoslab'
 RUNNER = PACKAGE + '.test/androidx.test.runner.AndroidJUnitRunner'
 
 
-def run(adb, serial, out):
+def run(adb, serial, out, k=1):
     out.mkdir(parents=True, exist_ok=False)
     def command(*args, timeout=30):
         return subprocess.check_output([adb, '-s', serial, *args], timeout=timeout)
@@ -27,6 +28,26 @@ def run(adb, serial, out):
               'tested_source':approved['git_head'],
               'model_lock_sha256':hashlib.sha256((ROOT/'docs/models/model-lock.json').read_bytes()).hexdigest(),
               'suite_sha256':approved['asset_gate']['suite_sha256'], 'apks':{}, 'device':shell('getprop','ro.build.fingerprint').decode().strip()}
+    if k==2:
+        k1=out.parent/'device-02'
+        for n in (1,2,3):
+            a=json.loads((k1/f'round-{n}'/'audit.json').read_bytes())
+            if not a['ledger']['pass_audit'] or a['memory_pressure_exit']:
+                raise ValueError('K1 preflight missing')
+        sys.path.insert(0,str(ROOT/'tools/m2'))
+        from artifact_guard import validate_apk
+        apk=ROOT/'app/build/outputs/apk/debug/app-debug.apk'
+        test=ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
+        gate=validate_apk(ROOT,ROOT/'.local/m2/android-assets/m2',test)
+        if gate['suite_sha256']!=config['suite_sha256']:
+            raise ValueError('model asset contract changed')
+        config.update(tested_source=config['runner_head'],k=k,asset_gate=gate)
+        approved['apks']={}
+        for package,path in [(PACKAGE,apk),(PACKAGE+'.test',test)]:
+            installed=command('install','-r','-t',str(path))
+            if b'Success' not in installed:
+                raise ValueError('install failed')
+            approved['apks'][package]=hashlib.sha256(path.read_bytes()).hexdigest()
     for package, expected in approved['apks'].items():
         path = shell('pm','path',package).decode().splitlines()[0].removeprefix('package:')
         digest = shell('sha256sum',path).decode().split()[0]
@@ -56,7 +77,7 @@ def run(adb, serial, out):
     local = command('exec-out','run-as',PACKAGE,'cat','files/m5c-rgb-local.json')
     (out/'local-reference.json').write_bytes(local)
     history = []
-    for i in range(1,4):
+    for i in range(1,4 if k==1 else 2):
         folder = out/f'round-{i}'
         folder.mkdir()
         # Each finished instrumentation can drop the app out of the foreground.
@@ -93,17 +114,17 @@ def run(adb, serial, out):
         thread=threading.Thread(target=paired)
         thread.start()
         try:
-            instrument(folder,'compareNamedOutputsAcrossProcessesAndM2Reference')
+            instrument(folder,'compareNamedOutputsAcrossProcessesAndM2Reference' if k==1 else 'twoSlotsOneConsumer')
         finally:
             finished.set()
             thread.join()
             snapshot(folder,'after')
             (folder/'service-log.txt').write_bytes(command('logcat','-d','-v','threadtime','-s','FaceOSRgb:I','FaceOSPool:I','*:S'))
-            raw=subprocess.run([adb,'-s',serial,'exec-out','run-as',PACKAGE,'cat','files/m5c-rgb-k1.json'],capture_output=True)
+            raw=subprocess.run([adb,'-s',serial,'exec-out','run-as',PACKAGE,'cat',f'files/m5c-rgb-k{k}.json'],capture_output=True)
             (folder/'fixture.json').write_bytes(raw.stdout)
         payload=json.loads(raw.stdout)
         events=payload['events']
-        ledger=audit(events,1)
+        ledger=audit(events,k)
         session=events[0]['session']
         pid=next(e['remote_pid'] for e in events if e['state']=='REMOTE_READY')
         if len(payload['cases'])!=4 or any(c['local']!=c['remote'] for c in payload['cases']):
@@ -137,7 +158,31 @@ def run(adb, serial, out):
                 for_cycle=[abs(int(r['service'][-1][field])-int(r['service'][0][field])) for r in history]
                 if ends[0]<ends[1]<ends[2] and ends[2]-ends[0]>max(for_cycle):
                     raise ValueError('post-close monotonic growth: '+field)
+        if k==2:
+            sums=[row['combined_kib'] for row in paired_valid]
+            if (any(min(a,b)>199042 for a,b in zip(pss,pss[1:])) or
+                any(min(a,b)>349603 for a,b in zip(sums,sums[1:]))):
+                raise ValueError('K2 memory review required before fault test')
+            runs=[e for e in events if e['state']=='REMOTE_RUN_START']
+            ends={e['request']:e for e in events if e['state']=='REMOTE_RESULT'}
+            if (len({r['remote_tid'] for r in runs})!=1 or ledger['max_physical']!=2 or
+                any(ends[a['request']]['remote_ns']>b['remote_ns'] for a,b in zip(runs,runs[1:]))):
+                raise ValueError('worker serialization or slot isolation')
         print('audited round',i,flush=True)
+    if k==2:
+        folder=out/'fault'
+        folder.mkdir()
+        shell('am','start','-W','-n',PACKAGE+'/.MainActivity')
+        snapshot(folder,'before')
+        try:
+            instrument(folder,'twoSlotsTimeoutCancelAndMissingRelease')
+        finally:
+            raw=subprocess.run([adb,'-s',serial,'exec-out','run-as',PACKAGE,'cat','files/m5c-rgb-k2-fault.json'],capture_output=True)
+            (folder/'fixture.json').write_bytes(raw.stdout)
+            snapshot(folder,'after')
+        events=json.loads(raw.stdout)
+        result=audit(events,2)
+        (folder/'audit.json').write_text(json.dumps(result,indent=2))
     return history
 
 
@@ -146,5 +191,6 @@ if __name__=='__main__':
     p.add_argument('--adb',required=True)
     p.add_argument('--serial',required=True)
     p.add_argument('output',type=Path)
+    p.add_argument('--k',type=int,choices=(1,2),default=1)
     a=p.parse_args()
-    run(a.adb,a.serial,a.output)
+    run(a.adb,a.serial,a.output,a.k)
