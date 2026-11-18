@@ -12,13 +12,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Bounded synthetic producer -> queue -> SharedMemory -> remote deterministic consumer.
  * No camera or biometric input is connected. No death recovery or automatic rebind.
  */
-class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
- private val observer:(Map<String,Any>)->Unit={}) {
+class PoolGateway private constructor(context:Context,val k:Int,val queueCapacity:Int,
+ private val rgb:Boolean,private val observer:(Map<String,Any>)->Unit) {
+ constructor(context:Context,k:Int,queueCapacity:Int=2,observer:(Map<String,Any>)->Unit={}) :
+  this(context,k,queueCapacity,false,observer)
+ companion object {
+  fun rgbVerification(context:Context,observer:(Map<String,Any>)->Unit)=PoolGateway(context,1,2,true,observer)
+ }
+ private val slotBytes=if(rgb) RgbSlot.CAPACITY else 65536
  private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
  private val context=context.applicationContext
  private val lock=Any()
  val session=UUID.randomUUID().toString()
- private val ledger=RequestLedger(k,queueCapacity){e->record(mapOf("state" to e.state,"request" to e.request,"slot" to e.slot,"generation" to e.generation,
+ private val ledger=RequestLedger(k,queueCapacity,slotBytes){e->record(mapOf("state" to e.state,"request" to e.request,"slot" to e.slot,"generation" to e.generation,
   "logical_free" to e.logicalFree,"physical_free" to e.physicalFree,"queued" to e.queued,"running" to e.running,"physical" to e.physical,"ledger_thread" to e.thread))}
  private val executor=ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,ArrayBlockingQueue(1),{r->Thread(r,"faceos-pool-producer")},ThreadPoolExecutor.AbortPolicy())
  private val timer=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
@@ -52,11 +58,11 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
    initialized=true
    for(slot in 1..k){
     try{
-     val m=SharedMemory.create("m5c-$slot",65536)
+     val m=SharedMemory.create("m5c-$slot",slotBytes)
      val local=Local(m,null);slots[slot]=local // retain FD even if map/protect fails
      local.map=m.mapReadWrite();check(m.setProtect(OsConstants.PROT_READ))
      record(mapOf("state" to "REGISTER_SENT","slot" to slot,"generation" to 1))
-     remote!!.registerSlot(session,slot,1,m,65536)
+     remote!!.registerSlot(session,slot,1,m,slotBytes)
     }catch(_:Exception){failConnection("REGISTER_FAILED");return}
    }
   }
@@ -69,7 +75,7 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
     record(mapOf("state" to "SENT","request" to work.id,"slot" to work.slot,"generation" to work.generation,"sent_ns" to sent,"length" to work.data.size))
     // Install before the call: local test endpoints may callback synchronously.
     scheduled[work.id]=timer.schedule({synchronized(lock){scheduled.remove(work.id);ledger.terminal(work.id,work.slot,work.generation,"TIMEOUT")}},timeoutMs,TimeUnit.MILLISECONDS)
-    remote!!.readSlot(session,work.id,work.slot,work.generation,"BYTES",work.data.size,1,work.data.size,delayMs,sent)
+    remote!!.readSlot(session,work.id,work.slot,work.generation,if(rgb) "RGB888" else "BYTES",work.width,work.height,work.data.size,delayMs,sent)
    }catch(_:Exception){ledger.terminal(work.id,work.slot,work.generation,"SEND_FAILED");failConnection("TRANSPORT_UNCONFIRMED");return}
   }
  }}
@@ -141,7 +147,7 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
  fun bind(){synchronized(lock){
   check(connection==null && !closing && !unbound);valid=true
   val c=object:ServiceConnection{
-   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(PoolService.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
+   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(rgb) RgbSlot.VERSION else PoolService.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
    override fun onServiceDisconnected(n:ComponentName){synchronized(lock){failConnection("DISCONNECTED")}}
    override fun onBindingDied(n:ComponentName){synchronized(lock){failConnection("BINDING_DIED")}}
    override fun onNullBinding(n:ComponentName){synchronized(lock){failConnection("NULL_BINDING")}}
@@ -154,7 +160,12 @@ class PoolGateway(context:Context,val k:Int,val queueCapacity:Int=2,
   }catch(_:Exception){bound=false;connection=null;failConnection("BIND_FAILED")}
   finally{binding=false;advanceClose()}
  }}
- fun offer(data:ByteArray):Long?{val id=ledger.offer(data);wake();return id}
+ fun offerRgb(data:ByteArray,width:Int,height:Int):Long? {
+  check(rgb)
+  require(RgbSlot.valid(width,height,data.size))
+  val id=ledger.offer(data,width,height);wake();return id
+ }
+ fun offer(data:ByteArray):Long?{check(!rgb);val id=ledger.offer(data);wake();return id}
  fun cancel(id:Long){ledger.cancel(id)}
  fun close(){synchronized(lock){
   if(!closing){closing=true;ledger.close()}

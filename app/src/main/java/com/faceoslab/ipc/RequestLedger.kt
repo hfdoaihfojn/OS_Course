@@ -7,15 +7,16 @@ import java.util.concurrent.Semaphore
  * One logical permit per dispatched request; physical permit remains held until matching ACK.
  * Camera producers must close ImageProxy after copying bounded input; this layer never owns it.
  */
-class RequestLedger(val capacity:Int, val queueCapacity:Int, private val observer:(Event)->Unit = {}) {
+class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int, private val maxBytes:Int, private val observer:(Event)->Unit) {
+ constructor(capacity:Int,queueCapacity:Int,observer:(Event)->Unit={}) : this(capacity,queueCapacity,65536,observer)
  data class Event(val state:String,val request:Long,val slot:Int,val generation:Long,
                   val logicalFree:Int,val physicalFree:Int,val queued:Int,val running:Int,val physical:Int,
                   val ns:Long=System.nanoTime(),val thread:Long=Thread.currentThread().id)
- data class Work(val id:Long,val slot:Int,val generation:Long,val data:ByteArray)
+ data class Work(val id:Long,val slot:Int,val generation:Long,val data:ByteArray,val width:Int,val height:Int)
  private data class Entry(val work:Work,var terminal:Boolean=false)
  private val logical:Semaphore
  private val physical:Semaphore
- private val queue=ArrayDeque<Pair<Long,ByteArray>>()
+ private val queue=ArrayDeque<Work>()
  private val active=mutableMapOf<Long,Entry>()
  private val occupied=BooleanArray(capacity)
  private var next=0L
@@ -28,17 +29,17 @@ class RequestLedger(val capacity:Int, val queueCapacity:Int, private val observe
   val e=Event(state,id,slot,gen,logical.availablePermits(),physical.availablePermits(),queue.size,active.values.count{!it.terminal},active.size)
   try{observer(e)}catch(_:Exception){} // telemetry failure cannot break resource accounting
  }
- @Synchronized fun offer(data:ByteArray):Long? {
+ @Synchronized fun offer(data:ByteArray,width:Int=data.size,height:Int=1):Long? {
   if(closed){event("REJECT_CLOSED");return null}
-  require(data.isNotEmpty() && data.size<=65536)
-  if(queue.size==queueCapacity){val old=queue.removeFirst();event("DROPPED_QUEUED",old.first)}
-  val id=++next;queue.addLast(id to data.copyOf());event("QUEUED",id);return id
+  require(data.isNotEmpty() && data.size<=maxBytes)
+  if(queue.size==queueCapacity){val old=queue.removeFirst();event("DROPPED_QUEUED",old.id)}
+  val id=++next;queue.addLast(Work(id,0,0,data.copyOf(),width,height));event("QUEUED",id);return id
  }
  @Synchronized fun take():Work? {
   if(closed || queue.isEmpty() || physical.availablePermits()==0)return null
   check(logical.tryAcquire());check(physical.tryAcquire())
   val slot=occupied.indexOfFirst{!it};check(slot>=0);occupied[slot]=true
-  val (id,data)=queue.removeFirst();val w=Work(id,slot+1,1,data);active[id]=Entry(w)
+  val w=queue.removeFirst().copy(slot=slot+1,generation=1);val id=w.id;active[id]=Entry(w)
   event("DISPATCH",id,w.slot,w.generation);return w
  }
  @Synchronized fun terminal(id:Long,slot:Int,gen:Long,state:String):Boolean {
@@ -53,14 +54,14 @@ class RequestLedger(val capacity:Int, val queueCapacity:Int, private val observe
   active.remove(id);occupied[slot-1]=false;physical.release();event("PHYSICAL_RELEASED",id,slot,gen);return true
  }
  @Synchronized fun cancel(id:Long) {
-  val queued=queue.firstOrNull{it.first==id}
+  val queued=queue.firstOrNull{it.id==id}
   if(queued!=null){queue.remove(queued);event("CANCELLED_QUEUED",id);return}
   active[id]?.let{terminal(id,it.work.slot,it.work.generation,"CANCELLED")}
  }
  @Synchronized fun close() {
   if(closed)return
   closed=true
-  while(queue.isNotEmpty())event("CANCELLED_QUEUED",queue.removeFirst().first)
+  while(queue.isNotEmpty())event("CANCELLED_QUEUED",queue.removeFirst().id)
   active.values.toList().forEach{terminal(it.work.id,it.work.slot,it.work.generation,"CANCELLED_CLOSE")}
   event("CLOSING")
  }
