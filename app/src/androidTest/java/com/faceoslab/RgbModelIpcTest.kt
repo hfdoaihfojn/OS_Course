@@ -56,12 +56,14 @@ class RgbModelIpcTest {
   }}
   File(ctx.filesDir,"m5c-rgb-local.json").writeText(reports.toString())
  }
- @Test fun compareNamedOutputsAcrossProcessesAndM2Reference(){
+ @Test fun compareNamedOutputsAcrossProcessesAndM2Reference() = compareAcrossProcesses(1)
+ @Test fun twoSlotsOneConsumer() = compareAcrossProcesses(2)
+ private fun compareAcrossProcesses(k:Int){
   val ctx=InstrumentationRegistry.getInstrumentation().targetContext
   val saved=JSONArray(File(ctx.filesDir,"m5c-rgb-local.json").readText())
   assertEquals(4,saved.length())
   val events=CopyOnWriteArrayList<Map<String,Any>>()
-  val gateway=PoolGateway.rgbVerification(ctx,events::add)
+  val gateway=PoolGateway.rgbVerification(ctx,events::add,k)
   val reports=JSONArray()
   val resources=JSONArray()
   fun sample(stage:String){resources.put(JSONObject().put("stage",stage).put("pss_kib",Debug.getPss()).put("native_bytes",Debug.getNativeHeapAllocatedSize()).put("fds",File("/proc/self/fd").list()?.size).put("threads",File("/proc/self/task").list()?.size))}
@@ -92,6 +94,21 @@ class RgbModelIpcTest {
     }
     forEachImage(::compare)
     val frame=ByteArray(320*240*3){(it*7).toByte()}
+    if(k==2){
+     val pending=mutableListOf<Pair<Long,JSONObject>>()
+     forEachImage{image,_->if(pending.size<2){
+      val expected=saved.getJSONObject(pending.size).getJSONObject("local")
+      pending.add(gateway.offerRgb(image.bytes,image.width,image.height)!! to expected)
+     }}
+     for((id,expected) in pending){
+      waitFor("pair physical release"){seen("PHYSICAL_RELEASED",id)}
+      val signature=JSONObject(events.single{it["state"]=="REMOTE_RESULT" && it["request"]==id}["digest"] as String)
+      assertEquals(expected.keys().asSequence().toSet(),signature.keys().asSequence().toSet())
+      expected.keys().forEach{name->assertEquals(expected.get(name),signature.get(name))}
+     }
+     val pairSlots=events.filter{it["state"]=="SENT" && it["request"] in pending.map{pair->pair.first}}.map{it["slot"]}.toSet()
+     assertEquals(2,pairSlots.size)
+    }
     val first=gateway.offerRgb(frame,320,240)!!;val last=first+8
     repeat(8){gateway.offerRgb(frame,320,240)}
     waitFor("burst drain"){seen("PHYSICAL_RELEASED",last)}
@@ -102,8 +119,41 @@ class RgbModelIpcTest {
   } finally {
    gateway.close()
    try{waitFor("UNBOUND"){events.any{it["state"]=="UNBOUND"}};sample("closed")}
-   finally{foreground.close();File(ctx.filesDir,"m5c-rgb-k1.json").writeText(JSONObject().put("cases",reports).put("resources",resources).put("events",JSONArray(events.map{JSONObject(it)})).toString())}
+   finally{foreground.close();File(ctx.filesDir,"m5c-rgb-k${k}.json").writeText(JSONObject().put("cases",reports).put("resources",resources).put("events",JSONArray(events.map{JSONObject(it)})).toString())}
   }
-  assertEquals(1,gateway.snapshot().physicalFree);assertEquals(1,gateway.snapshot().logicalFree);assertEquals(0,gateway.localMappings())
+  assertEquals(k,gateway.snapshot().physicalFree);assertEquals(k,gateway.snapshot().logicalFree);assertEquals(0,gateway.localMappings())
  }
+ @Test fun twoSlotsTimeoutCancelAndMissingRelease(){
+  val ctx=InstrumentationRegistry.getInstrumentation().targetContext
+  val events=CopyOnWriteArrayList<Map<String,Any>>()
+  val gateway=PoolGateway.rgbVerification(ctx,events::add,2)
+  val page=androidx.test.core.app.ActivityScenario.launch(com.faceoslab.ipc.IpcTestActivity::class.java)
+  try{
+   gateway.delayMs=500
+   gateway.timeoutMs=200
+   gateway.dropReleaseForTest=true
+   gateway.bind()
+   waitFor("two registrations"){gateway.isReady()}
+   val data=ByteArray(112*112*3)
+   val first=gateway.offerRgb(data,112,112)!!
+   gateway.offerRgb(data,112,112)
+   waitFor("both dispatched"){events.count{it["state"]=="SENT"}==2}
+   gateway.cancel(first)
+   waitFor("other timeout"){events.any{it["state"]=="TIMEOUT"}}
+   assertTrue(events.any{it["request"]==first && it["state"]=="CANCELLED"})
+   gateway.offerRgb(data,112,112)
+   waitFor("first reader completed"){events.any{it["state"]=="REMOTE_RELEASED"}}
+   assertEquals(2,gateway.snapshot().logicalFree)
+   assertEquals(0,gateway.snapshot().physicalFree)
+   assertEquals(2,events.count{it["state"]=="SENT"})
+  }finally{
+   gateway.close()
+   try{waitFor("close proof"){events.any{it["state"]=="UNBOUND"}}}
+   finally{File(ctx.filesDir,"m5c-rgb-k2-fault.json").writeText(JSONArray(events.map{JSONObject(it)}).toString());page.close()}
+  }
+  assertEquals(0,gateway.localMappings())
+  assertEquals(2,gateway.snapshot().physicalFree)
+  assertEquals(1,events.filter{it["state"]=="REMOTE_RUN_START"}.map{it["remote_tid"]}.toSet().size)
+ }
+
 }

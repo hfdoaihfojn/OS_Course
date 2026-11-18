@@ -17,7 +17,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  constructor(context:Context,k:Int,queueCapacity:Int=2,observer:(Map<String,Any>)->Unit={}) :
   this(context,k,queueCapacity,false,observer)
  companion object {
-  fun rgbVerification(context:Context,observer:(Map<String,Any>)->Unit)=PoolGateway(context,1,2,true,observer)
+  fun rgbVerification(context:Context,observer:(Map<String,Any>)->Unit,k:Int=1)=PoolGateway(context,k,2,true,observer)
  }
  private val slotBytes=if(rgb) RgbSlot.CAPACITY else 65536
  private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
@@ -147,7 +147,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  fun bind(){synchronized(lock){
   check(connection==null && !closing && !unbound);valid=true
   val c=object:ServiceConnection{
-   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(rgb) RgbSlot.VERSION else PoolService.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
+   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(!rgb) PoolService.VERSION else if(k==2) RgbSlot.TWO_SLOT_VERSION else RgbSlot.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
    override fun onServiceDisconnected(n:ComponentName){synchronized(lock){failConnection("DISCONNECTED")}}
    override fun onBindingDied(n:ComponentName){synchronized(lock){failConnection("BINDING_DIED")}}
    override fun onNullBinding(n:ComponentName){synchronized(lock){failConnection("NULL_BINDING")}}

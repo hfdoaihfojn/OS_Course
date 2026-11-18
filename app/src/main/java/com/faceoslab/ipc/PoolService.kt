@@ -20,6 +20,7 @@ class PoolService:Service() {
  private val worker=ThreadPoolExecutor(2,2,0L,TimeUnit.MILLISECONDS,ArrayBlockingQueue(2),{r->Thread(r,"faceos-pool-consumer")},ThreadPoolExecutor.AbortPolicy())
  private var session:String?=null
  private var callback:ISlotCallback?=null
+ private var slotLimit=2
  private var rgb=false
  private var engine:RgbProbeEngine?=null
  private var ready=false
@@ -41,18 +42,18 @@ class PoolService:Service() {
   try {
    check(rejected.retry{it.close()})
    if(!s.unmapped){SharedMemory.unmap(s.map);s.unmapped=true}
-   s.memory.close();engine?.close();engine=null;slots.remove(slot);if(rgb) sampleResources("closed");emit(0,slot,s.generation,"CLOSED")
+   s.memory.close();if(slots.size==1){engine?.close();engine=null};slots.remove(slot);if(rgb) sampleResources("closed");emit(0,slot,s.generation,"CLOSED")
   }catch(_:Exception){s.closing=true;emit(0,slot,s.generation,"CLOSE_FAILED")}
  }
  private val control=object:ISlotControl.Stub(){
   override fun hello(version:Int,s:String?,cb:ISlotCallback?) {
    if(!allowed() || s==null || s.length!=36 || cb==null)return
-   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;rgb=version==RgbSlot.VERSION && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
+   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;slotLimit=if(version==RgbSlot.VERSION) 1 else 2;rgb=(version==RgbSlot.VERSION || version==RgbSlot.TWO_SLOT_VERSION) && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
   }
   override fun registerSlot(s:String?,slot:Int,g:Long,m:SharedMemory?,cap:Int) {
    synchronized(lock){
     if(!allowed() || s!=session || !ready || destroyed){m?.let{rejected.closeOrRetain(it){x->x.close()}};return}
-    val fresh=slot in 1..(if(rgb) 1 else 2) && g>lastGen[slot-1] && slots[slot]==null && rejected.size()==0
+    val fresh=slot in 1..slotLimit && g>lastGen[slot-1] && slots[slot]==null && rejected.size()==0
     if(!fresh){m?.let{rejected.closeOrRetain(it){x->x.close()}};emit(0,slot,g,"REGISTER_REJECTED_UNCONFIRMED");return}
     lastGen[slot-1]=g
     val map=try{require(m!=null && (if(rgb) cap==RgbSlot.CAPACITY else cap in 1..65536) && m.size==cap);m.mapReadOnly()}catch(_:Exception){

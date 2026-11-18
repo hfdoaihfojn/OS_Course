@@ -2,6 +2,7 @@ package com.faceoslab.ipc
 
 internal object RgbSlot {
  const val VERSION=4
+ const val TWO_SLOT_VERSION=5
  const val CAPACITY=1280*720*3
  fun valid(width:Int,height:Int,length:Int):Boolean =
   width>0 && height>0 && maxOf(width,height)<=1280 && minOf(width,height)<=720 &&
