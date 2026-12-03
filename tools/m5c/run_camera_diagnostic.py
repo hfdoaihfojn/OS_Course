@@ -83,7 +83,9 @@ def main():
     save_exit("before")
     methods=["localSynthetic","remoteSyntheticAndInflightStop"]
     if a.wall_ready:
-        shell("pm","grant",PACKAGE,"android.permission.CAMERA")
+        permissions = shell("dumpsys","package",PACKAGE)
+        if "android.permission.CAMERA: granted=true" not in permissions:
+            raise ValueError("Grant camera permission to the diagnostic app in Android settings before the wall test")
         methods=["emptySceneLifecycle"]
     with (a.out/"events.txt").open("wb") as stream:
         logger=subprocess.Popen(command+["logcat","-v","threadtime","-T","1","FaceOSCameraIPC:I","FaceOSRgb:I","FaceOSPool:I","FaceOSCameraMem:I","*:S"],stdout=stream,stderr=subprocess.STDOUT)
