@@ -15,6 +15,10 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 import com.faceoslab.camera.FrameTransformer
 import com.faceoslab.camera.FrameRelease
@@ -46,14 +50,28 @@ class CameraDiagnosticActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window,false)
         val layout=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        ViewCompat.setOnApplyWindowInsetsListener(layout) { view,insets ->
+            val safe=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(safe.left,safe.top,safe.right,safe.bottom)
+            insets
+        }
+        val density=resources.displayMetrics.density
+        val side=(20*density).roundToInt()
+        val controls=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(side,(12*density).roundToInt(),side,(8*density).roundToInt())
+        }
+        layout.addView(controls)
         status=TextView(this).apply { text="M5c 单槽诊断。请将前摄朝向无人墙面。" }
         preview=PreviewView(this).apply { scaleType=PreviewView.ScaleType.FIT_CENTER }
-        layout.addView(status)
-        layout.addView(Button(this).apply { text="开始相机诊断";setOnClickListener { startDiagnostic() } })
-        layout.addView(Button(this).apply { text="停止并释放";setOnClickListener { stopDiagnostic("已停止") } })
+        controls.addView(status)
+        controls.addView(Button(this).apply { text="开始相机诊断";setOnClickListener { startDiagnostic() } })
+        controls.addView(Button(this).apply { text="停止并释放";setOnClickListener { stopDiagnostic("已停止") } })
         layout.addView(preview,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(layout)
+        ViewCompat.requestApplyInsets(layout)
     }
 
     internal fun activeGateway() = pool
