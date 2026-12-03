@@ -1,12 +1,11 @@
 package com.faceoslab.ipc
 
-import android.content.Intent
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
 import android.view.WindowManager
-import androidx.lifecycle.Lifecycle
-import androidx.test.core.app.ActivityScenario
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.platform.app.InstrumentationRegistry
 import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import java.io.File
@@ -20,11 +19,27 @@ import org.junit.Test
 class CameraIpcTest {
     private val inst get()=InstrumentationRegistry.getInstrumentation()
     private val ctx get()=inst.targetContext
-    private fun activity(): ActivityScenario<CameraDiagnosticActivity> {
+    private inner class ForegroundPage(val page:CameraDiagnosticActivity):AutoCloseable {
+        fun onActivity(action:(CameraDiagnosticActivity)->Unit) = inst.runOnMainSync { action(page) }
+        override fun close() = onActivity { if(!it.isFinishing) it.finish() }
+    }
+    private fun activity():ForegroundPage {
         require(ctx.packageName=="com.faceoslab.diagnostic")
-        val intent=Intent(ctx,CameraDiagnosticActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return ActivityScenario.launch<CameraDiagnosticActivity>(intent).also { scenario ->
-            scenario.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        // Instrumentation restarts its target, so launch from the test shell after that restart.
+        val component=ctx.packageName+"/"+CameraDiagnosticActivity::class.java.name
+        val fd=inst.uiAutomation.executeShellCommand("am start -W -n $component")
+        val result=android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { it.readText() }
+        assertTrue(result,result.contains("Status: ok"))
+        var resumed:CameraDiagnosticActivity?=null
+        waitFor("diagnostic activity resumed") {
+            inst.runOnMainSync {
+                resumed=ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<CameraDiagnosticActivity>().singleOrNull()
+            }
+            resumed!=null
+        }
+        return ForegroundPage(checkNotNull(resumed)).also { foreground ->
+            foreground.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
     }
     private fun fixture():Rgb = Rgb(320,240,inst.context.assets.open("m5c/pattern.rgb.gz").use {
@@ -91,7 +106,7 @@ class CameraIpcTest {
             waitFor("remote empty scene"){scenario.onActivity { text=it.diagnosticText() };text.contains("无人脸")}
             sample("main_consuming")
             Thread.sleep(3000)
-            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.onActivity { it.finish() }
             waitFor("physical shutdown") {gateway.workersShutdown() && gateway.localDescriptors()==0}
             assertEquals(1,gateway.snapshot().physicalFree)
             assertEquals(1,gateway.snapshot().logicalFree)
