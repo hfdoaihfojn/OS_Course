@@ -3,7 +3,7 @@ import argparse
 import json
 import heldout_owner_first as owner
 import heldout_owner_resume_16 as last
-from heldout_owner_ledger import audit_segment
+from heldout_screen_ledger import audit_segment, CONFLICT, CAPTURE_SHA
 from heldout_protocol import load_protocol, LABELS
 from field_collect import checks, inventory, adb, PACKAGE, REMOTE, verify_extension, LABEL
 from field_ledger import PIN, classify, digest, history, need, now, packed, receipt, unique_id, write_once
@@ -64,11 +64,18 @@ def verify_segment(order,parents,base,ids,actual=None):
     expected_seals=set()
     for i,event in enumerate(closed):
         plan=slots[i]; record=event["data"]
-        need(record["status"]=="recorded","previous field incident requires review")
+        need(record["status"] in ("recorded",CONFLICT),"previous field incident requires review")
         w=json.loads((SEG/"witness"/(plan["slot"]+".json")).read_bytes())
         armed=next(r for r in rows if r["event"]=="armed" and r["data"]["plan"]==plan)
         need(w["previous"]==armed["previous"] and armed["data"]["witness_sha256"]==digest(packed(w)),"witness receipt")
-        metadata(SEG,record,plan,state["inventory"],w)
+        if record["status"] == CONFLICT:
+            fid = record["file_id"]
+            need(plan["slot"]=="test-screen-04" and digest((SEG/"scores"/(fid+".json")).read_bytes())==CAPTURE_SHA
+                 and digest((SEG/"maps"/(fid+".json")).read_bytes())==state["inventory"]["maps/"+fid]
+                 and w["plan"]==plan and w["camera_session"]==record["camera_session"],
+                 "archived source-conflict evidence")
+        else:
+            metadata(SEG,record,plan,state["inventory"],w)
         if (i+1)%5==0:
             name=plan["session_plan"]+".json"
             expected_seals.add(name)
