@@ -1,8 +1,10 @@
 """Resume the original owner journal after the specifically reviewed slot-12 incident."""
 import argparse
+import time
+from heldout_resume_v2 import fresh_callback
 import json
 from heldout_owner_first import (SEG, PIN, HEAD, HOLD, LABEL, approved, load_protocol, verify_extension,
-    historical, inventory, checks, previous, receipt, write_once, packed, now, live_page, history,
+    historical, inventory, checks, previous, receipt, write_once, packed, now, history,
     digest, metadata, need, save)
 from heldout_owner_ledger_r2 import audit_segment, SLOT17_EXPORT_HEAD
 from pathlib import Path
@@ -56,6 +58,19 @@ def verify_segment(order,parents,base,ids,actual=None):
     return state, [r["data"] for r in closed]
 
 
+def advancing_page(read=fresh_callback, pause=time.sleep):
+    first = read()
+    for _ in range(8):
+        pause(0.4)
+        current = read()
+        need((current["pid"],current["camera_session"]) == (first["pid"],first["camera_session"]),
+             "camera session changed while observing preview")
+        need(current["frame"] >= first["frame"], "camera frame counter regressed")
+        if current["frame"] > first["frame"]:
+            return current
+    raise ValueError("camera session not advancing")
+
+
 def run(pin):
     order=approved(pin)
     cfg=load_protocol(PIN)[1]
@@ -76,13 +91,28 @@ def run(pin):
             if input("确认现场同意、来源和保存范围均有效、模板未变。继续输入 Y，暂停按回车：").strip().upper()!="Y":return
         check=checks()
         if i % 5 == 0:
-            receipt(SEG,"session",session=group,before=actual,checks=dict(check,consent=True,photo_c_distinct=None),parents=parents)
+            rows,_=history(SEG)
+            last=rows[-1] if rows else {}
+            reuse=(last.get("event")=="session" and last["data"]["session"]==group
+                   and last["data"]["before"]==actual and last["data"]["parents"]==parents)
+            if not reuse:
+                receipt(SEG,"session",session=group,before=actual,checks=dict(check,consent=True,photo_c_distinct=None),parents=parents)
         for j in range(i,len(slots)):
             plan=slots[j]
             if plan["session_plan"]!=group:break
             before=inventory()
             state,closed=verify_segment(order,parents,base,ids,before)
-            page=live_page()
+            while True:
+                try:
+                    page=advancing_page()
+                    break
+                except ValueError as err:
+                    if str(err) not in ("camera session not advancing","no recent frame from app process",
+                                        "open the new detection page without starting capture"):
+                        raise
+                    if input("当前未看到新的预览帧。请保持检测页并勿采集，预览恢复后按回车重查，输入 Q 退出：").strip():
+                        return
+                    need(inventory()==before, "device inventory changed before registration")
             need(page["camera_session"] not in ids and digest(page["camera_session"].encode()) not in load_protocol(PIN)[2],"old session")
             for e in closed:
                 prior=next(s for s in slots if s["slot"]==e["slot"])
