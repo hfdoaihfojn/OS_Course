@@ -1,0 +1,108 @@
+"""Resume the original owner journal after the specifically reviewed slot-12 incident."""
+import argparse
+import json
+from heldout_owner_first import (SEG, PIN, HEAD, HOLD, LABEL, approved, load_protocol, verify_extension,
+    historical, inventory, checks, previous, receipt, write_once, packed, now, live_page, history,
+    digest, metadata, need, save)
+from heldout_owner_ledger_r2 import audit_segment
+
+def verify_segment(order,parents,base,ids,actual=None):
+    state=audit_segment(SEG,order,parents,base,ids,actual)
+    rows,head=history(SEG)
+    closed=[r for r in rows if r["event"]=="closed"]
+    slots=[s for block in order["session_slots"] for s in block]
+    expected_seals=set()
+    positions={s["slot"]:i for i,s in enumerate(slots)}
+    for event in closed:
+        record=event["data"]
+        i=positions[record["slot"]]
+        plan=slots[i]
+        w=json.loads((SEG/"witness"/(plan["slot"]+".json")).read_bytes())
+        armed=next(r for r in rows if r["event"]=="armed" and r["data"]["plan"]==plan)
+        need(w["previous"]==armed["previous"] and armed["data"]["witness_sha256"]==digest(packed(w)),"witness receipt")
+        if i == 1:
+            need(record == dict(slot="test-known-12",status="start_unknown") and w["plan"] == plan and
+                 w["camera_session"] == closed[0]["data"]["camera_session"],"wrong reviewed incident")
+            continue
+        need(record["status"]=="recorded","previous field incident requires review")
+        metadata(SEG,record,plan,state["inventory"],w)
+        if (i+1)%5==0:
+            name=plan["session_plan"]+".json"
+            expected_seals.add(name)
+            seal=json.loads((SEG/"session-seals"/name).read_bytes())
+            need(seal==dict(parents=parents,closed=closed.index(event)+1,head=digest((SEG/"journal"/f"{event['seq']:04d}.json").read_bytes())),"session seal")
+    need({p.name for p in (SEG/"session-seals").glob("*.json")}==expected_seals,"seal set")
+    return state, [r["data"] for r in closed]
+
+
+def run(pin):
+    order=approved(pin)
+    cfg=load_protocol(PIN)[1]
+    parents=dict(order_sha256=pin,protocol=PIN,old_head=HEAD,old_inventory=HOLD,field_extension=verify_extension())
+    slots=[s for block in order["session_slots"] for s in block]
+    while True:
+        base,ids,_=historical()
+        actual=inventory()
+        state,closed=verify_segment(order,parents,base,ids,actual)
+        i=state["cursor"]
+        need(i >= 5,"interruption receipt required")
+        if i >= 20:return
+        group=slots[i]["session_plan"]
+        need(slots[i]["group"] == "known", "owner-only session")
+        label=LABEL["known"]
+        if i % 5 == 0:
+            print(group,label,"。仅手动打开本组新检测页，暂不采集。")
+            if input("确认现场同意、来源和保存范围均有效、模板未变。继续输入 Y，暂停按回车：").strip().upper()!="Y":return
+        check=checks()
+        if i % 5 == 0:
+            receipt(SEG,"session",session=group,before=actual,checks=dict(check,consent=True,photo_c_distinct=None),parents=parents)
+        for j in range(i,len(slots)):
+            plan=slots[j]
+            if plan["session_plan"]!=group:break
+            before=inventory()
+            state,closed=verify_segment(order,parents,base,ids,before)
+            page=live_page()
+            need(page["camera_session"] not in ids and digest(page["camera_session"].encode()) not in load_protocol(PIN)[2],"old session")
+            for e in closed:
+                prior=next(s for s in slots if s["slot"]==e["slot"])
+                if e == dict(slot="test-known-12",status="start_unknown"):
+                    continue
+                need((prior["session_plan"]==group)==(e["camera_session"]==page["camera_session"])
+                     and page["camera_session"] not in (e["attempt"],e["file_id"]),"session reuse")
+            w=dict(plan=plan,**page,utc=now(),previous=state["head"])
+            write_once(SEG/"witness"/(plan["slot"]+".json"),packed(w))
+            receipt(SEG,"armed",plan=plan,before=before,witness_sha256=digest(packed(w)))
+            print("已登记",plan["slot"],"。现在可在手机上手动选择",label,"并开始一次。每次等本窗口提示，勿提前开始下一次。")
+            key=input("手机显示正在采集时，只按回车；不确定请输入 ?：").strip()
+            while key not in ("","?"):
+                key=input("此处无需输入 Y。看到手机正在采集只按回车，不确定请输入 ?：").strip()
+            if key == "?":
+                why=input("登记现场观察：").strip() or "operator explicitly reported start unknown"
+                save(plan,before,"start_unknown",why,cfg)
+            receipt(SEG,"started",slot=plan["slot"])
+            answer=input("看到保存成功按回车；失败 F，取消 C：").strip().upper()
+            need(answer in ("","F","C"),"invalid witness")
+            save(plan,before,{"":"saved","F":"failed","C":"cancelled"}[answer],
+                 input("记录现场情况：").strip() if answer else "operator witnessed save",cfg)
+            state=audit_segment(SEG,order,parents,base,ids,inventory())
+            if (j+1)%5==0:
+                write_once(SEG/"session-seals"/(group+".json"),packed(dict(parents=parents,closed=len(closed)+1,head=state["head"])))
+            print("已归档",plan["slot"])
+        print("本组计划槽位已登记结束，请关闭检测。下一组须重新进入检测页。")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--field",action="store_true")
+    parser.add_argument("--order-sha",required=True)
+    args=parser.parse_args()
+    approved(args.order_sha)
+    if args.field:
+        import msvcrt
+        SEG.mkdir(parents=True,exist_ok=True)
+        previous.SEG.mkdir(parents=True,exist_ok=True)
+        with (previous.SEG/"operator.lock").open("a+b") as lock:
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            run(args.order_sha)
+    else:
+        print(json.dumps(historical()[2],indent=2))
