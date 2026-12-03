@@ -37,6 +37,15 @@ def metadata(root,closed,plan,inv,witness,synthetic=False):
     mapping=(root/"maps"/(fid+".json")).read_bytes()
     truth=(root/"truth"/(fid+".json")).read_bytes()
     need(digest(mapping)==inv["maps/"+fid] and digest(truth)==closed["truth_sha256"],"sidecar SHA")
+    if "window_review" in closed:
+        from supplement_stop_boundary import review
+        need(plan["slot"] == "supp-known-34" and inv["scores/"+fid] ==
+             "23cf1ed2b03d55e6c2efb6e24845f8ad69327a2e7d0f8c4a7b01403435508633", "reviewed capture only")
+        view, audit = review(raw, expected_sha=inv["scores/"+fid], closed=closed, plan=plan,
+                             mapping=json.loads(mapping), truth=json.loads(truth), witness=witness, synthetic=synthetic)
+        need(audit == closed["window_review"] and digest(view) ==
+             "112e8f37712b2073ac7927e473c27d202de99245e7709084e9271653f55178a3", "approved window binding")
+        return raw, audit
     return admit(raw,expected_sha=inv["scores/"+fid],closed=closed,plan=plan,
                  mapping=json.loads(mapping),truth=json.loads(truth),witness=witness,synthetic=synthetic)
 
