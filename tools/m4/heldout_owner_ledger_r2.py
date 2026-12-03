@@ -7,6 +7,8 @@ from heldout_protocol import LABELS, load_protocol
 
 REVIEWED_HEAD = "0ea28b8909e71902e3a1f6514265325c92dece5ed78548422f5513a15c621ba3"
 SLOT17_EXPORT_HEAD = "e1a6fbdc6102779e98e6c75c5d0d036ed563e83068cac624124afb15663a2146"
+POST25_HEAD = "1f3af95f2eb33e10b2183e9b1836172a8f126f1bd511157546eaaf426a500747"
+POST25_OBSERVATION = "66b57e53907b4fad3e11e97348f6c9889f314fcffc97a3a8fb2f952fcd4ccc11"
 NOTE_SHA = "e4c8c69d2563a2021769f798c59e8c6154f13293cca308f53d07f19cf8d98204"
 
 
@@ -32,12 +34,40 @@ def audit_segment(root, order, parents, baseline, old_ids, inventory=None):
     counts = {g:Counter(planned=n) for g,n in planned.items()}
     owners, sessions, used = {}, {}, set(old_ids)
     active = started = field_ended = None
+    quarantine_keys = set()
+    quarantine_ids = set()
     prior = baseline.copy()
     cursor = 0
     session_check = None
     for row in rows:
         kind, d = row["event"], row["data"]
-        if kind == "session_ended_after_slot17":
+        if kind == "quarantine_post25":
+            need(row["previous"] == POST25_HEAD and cursor == 15 and active is None and
+                 d == {"observation_sha256":POST25_OBSERVATION,"assigned_slot":None}, "post-25 approval scope")
+            matches = [p for p in (root/"deviations").glob("post25-inventory-*.json")
+                       if digest(p.read_bytes()) == POST25_OBSERVATION]
+            need(len(matches) == 1,"post-25 observation")
+            note = json.loads(matches[0].read_bytes())
+            need(note["ledger_head"] == POST25_HEAD and not note["missing"] and not note["changed"]
+                 and note["assigned_slot"] is None and not set(note["added"]).intersection(prior),"post-25 difference")
+            after = dict(prior, **note["added"])
+            fid = classify(prior, after, "saved")
+            folder = root/"deviations"/"post25-unassigned"
+            for key, sha in note["added"].items():
+                area, name = key.split("/")
+                need(name == fid and digest((folder/area/(fid+".json")).read_bytes()) == sha,"quarantine backup SHA")
+            cap = json.loads((folder/"scores"/(fid+".json")).read_bytes())
+            mapping = json.loads((folder/"maps"/(fid+".json")).read_bytes())
+            session, attempt = cap["camera_session"], cap["attempt"]
+            need(cap["file_id"] == fid and session == cap["session"] == mapping["camera_session"] and
+                 len({session,attempt,fid}) == 3 and all(unique_id(x) for x in (session,attempt,fid)) and
+                 not {fid,attempt}.intersection(used)
+                 and not {fid,attempt}.intersection(owners) and session not in used - set(owners), "quarantine identifiers")
+            quarantine_ids.update((session,attempt,fid))
+            used.update(quarantine_ids)
+            quarantine_keys.update(note["added"])
+            prior = after
+        elif kind == "session_ended_after_slot17":
             expected = [s["slot"] for s in slots[7:10]]
             need(cursor == 7 and active is None and row["seq"] == 23 and
                  rows[21]["previous"] == SLOT17_EXPORT_HEAD and rows[21]["event"] == "closed" and
@@ -128,8 +158,8 @@ def audit_segment(root, order, parents, baseline, old_ids, inventory=None):
     if inventory is not None:
         need(active is None and prior == inventory, "unresolved or orphan device files")
         local = {area+"/"+p.stem for area in ("scores","maps") for p in (root/area).glob("*.json")}
-        need(local==set(prior)-set(baseline),"orphan backup files")
+        need(local==set(prior)-set(baseline)-quarantine_keys,"orphan backup files")
     for g in counts:
         count = counts[g]
         count["unexecuted"] = planned[g] - sum(count[s] for s in ("recorded", *ABSENT)) - int(active is not None and active["group"]==g)
-    return dict(cursor=cursor, active=active, counts=counts, inventory=prior, head=head)
+    return dict(cursor=cursor, active=active, counts=counts, inventory=prior, head=head, quarantine_ids=quarantine_ids)

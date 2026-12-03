@@ -113,7 +113,7 @@ def run(pin):
                     if input("当前未看到新的预览帧。请保持检测页并勿采集，预览恢复后按回车重查，输入 Q 退出：").strip():
                         return
                     need(inventory()==before, "device inventory changed before registration")
-            need(page["camera_session"] not in ids and digest(page["camera_session"].encode()) not in load_protocol(PIN)[2],"old session")
+            need(page["camera_session"] not in state["quarantine_ids"] and page["camera_session"] not in ids and digest(page["camera_session"].encode()) not in load_protocol(PIN)[2],"old session")
             for e in closed:
                 prior=next(s for s in slots if s["slot"]==e["slot"])
                 if e == dict(slot="test-known-12",status="start_unknown"):
