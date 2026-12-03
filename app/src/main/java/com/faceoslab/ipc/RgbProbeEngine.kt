@@ -52,6 +52,33 @@ internal class RgbProbeEngine(context:Context):Closeable {
    return result.toString()
   }
  }
+ /** Live diagnostics return only a categorical stage marker to the camera client. */
+ fun syntheticCameraSignature(image:Rgb):String {
+  require(image.width==320 && image.height==240)
+  val sha=MessageDigest.getInstance("SHA-256").digest(image.bytes).joinToString(""){"%02x".format(it)}
+  require(sha=="eb63f4737f6f80eab6b598f723ed2885e954af2449edf93ebb0bc6c60a6381a8") {
+   "Numerical comparison is restricted to the procedural fixture"
+  }
+  val signature=JSONObject()
+  val result=runDetected(image){id,outputs ->
+   val named=outputs.mapKeys{(name,_) -> "$id/$name"}
+   val parts=JSONObject(Output(named,0).signature())
+   for(name in named.keys)signature.put(name,parts.getString(name))
+  }
+  signature.put("status",result.status)
+  return signature.toString()
+ }
+
+ fun runDetected(image:Rgb):DetectedOutput = runDetected(image,null)
+
+ private fun runDetected(image:Rgb,inspect:((String,Map<String,CpuModel.Output>)->Unit)?):DetectedOutput {
+  val raw=models.getValue(detector).run(ModelPreprocessing.prepare(detector,image))
+  inspect?.invoke(detector,raw)
+  val faces=ScrfdPostprocessor.decode(raw,raw.keys.toList(),image.width,image.height)
+  return detectedInputs(image,faces){id,input ->
+   models.getValue(id).run(input).also { inspect?.invoke(id,it) }
+  }
+ }
  fun run(image:Rgb):Output {
   val outputs=linkedMapOf<String,CpuModel.Output>()
   fun infer(id:String,src:Rgb,box:IntArray?=null):Map<String,CpuModel.Output>{

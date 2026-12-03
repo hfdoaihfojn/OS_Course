@@ -13,12 +13,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * No camera or biometric input is connected. No death recovery or automatic rebind.
  */
 class PoolGateway private constructor(context:Context,val k:Int,val queueCapacity:Int,
- private val rgb:Boolean,private val observer:(Map<String,Any>)->Unit) {
+ private val rgb:Boolean,private val camera:Boolean,private val observer:(Map<String,Any>)->Unit) {
  constructor(context:Context,k:Int,queueCapacity:Int=2,observer:(Map<String,Any>)->Unit={}) :
-  this(context,k,queueCapacity,false,observer)
+  this(context,k,queueCapacity,false,false,observer)
  companion object {
-  fun rgbVerification(context:Context,observer:(Map<String,Any>)->Unit,k:Int=1)=PoolGateway(context,k,2,true,observer)
+  fun rgbVerification(context:Context,observer:(Map<String,Any>)->Unit,k:Int=1)=PoolGateway(context,k,2,true,false,observer)
+  internal fun syntheticCameraReference(context:Context,observer:(Map<String,Any>)->Unit)=
+   PoolGateway(context,1,2,true,true,observer).apply { referenceOnly=true }
+  internal fun camera(context:Context,observer:(Map<String,Any>)->Unit)=PoolGateway(context,1,2,true,true,observer)
  }
+ private var referenceOnly=false
  private val slotBytes=if(rgb) RgbSlot.CAPACITY else 65536
  private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
  private val context=context.applicationContext
@@ -130,7 +134,13 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
     "REGISTERED"->{if(local.registered || local.releaseConfirmed)return;local.registered=true;if(closing)advanceClose()else wake()}
     "REGISTER_REJECTED_RELEASED"->{if(id!=0L || local.registered || local.releaseConfirmed || maps!=0)return;local.releaseConfirmed=true;cleanup(slot);close()}
     "RESULT","FAILED_RUN","FAILED_EXECUTOR","REJECTED"->{
-     if(ledger.terminal(id,slot,g,name))scheduled.remove(id)?.cancel(false)
+     if(ledger.terminal(id,slot,g,name)){
+      scheduled.remove(id)?.cancel(false)
+      if(camera && name=="RESULT")ledger.frame(id,slot,g)?.let { frame ->
+       record(mapOf("state" to "CAMERA_RESULT","request" to id,"camera_session" to frame.cameraSession,
+        "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"summary" to (digest?:"")))
+      }
+     }
     }
     "RELEASED"->{if(!dropReleaseForTest && ledger.released(id,slot,g)){scheduled.remove(id)?.cancel(false);wake()}}
     "CLOSED"->{
@@ -147,7 +157,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  fun bind(){synchronized(lock){
   check(connection==null && !closing && !unbound);valid=true
   val c=object:ServiceConnection{
-   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(!rgb) PoolService.VERSION else if(k==2) RgbSlot.TWO_SLOT_VERSION else RgbSlot.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
+   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(referenceOnly) RgbSlot.CAMERA_REFERENCE_VERSION else if(camera) RgbSlot.CAMERA_VERSION else if(!rgb) PoolService.VERSION else if(k==2) RgbSlot.TWO_SLOT_VERSION else RgbSlot.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
    override fun onServiceDisconnected(n:ComponentName){synchronized(lock){failConnection("DISCONNECTED")}}
    override fun onBindingDied(n:ComponentName){synchronized(lock){failConnection("BINDING_DIED")}}
    override fun onNullBinding(n:ComponentName){synchronized(lock){failConnection("NULL_BINDING")}}
@@ -160,6 +170,14 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   }catch(_:Exception){bound=false;connection=null;failConnection("BIND_FAILED")}
   finally{binding=false;advanceClose()}
  }}
+ internal fun offerCamera(data:ByteArray,width:Int,height:Int,frame:RequestLedger.Frame):Long? {
+  check(camera && RgbSlot.valid(width,height,data.size))
+  val id=ledger.offer(data,width,height,frame)
+  if(id!=null)record(mapOf("state" to "CAMERA_OFFER","request" to id,"camera_session" to frame.cameraSession,
+   "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"width" to width,"height" to height))
+  wake()
+  return id
+ }
  fun offerRgb(data:ByteArray,width:Int,height:Int):Long? {
   check(rgb)
   require(RgbSlot.valid(width,height,data.size))

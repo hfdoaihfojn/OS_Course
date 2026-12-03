@@ -21,6 +21,8 @@ class PoolService:Service() {
  private var session:String?=null
  private var callback:ISlotCallback?=null
  private var slotLimit=2
+ private var referenceOnly=false
+ private var camera=false
  private var rgb=false
  private var engine:RgbProbeEngine?=null
  private var ready=false
@@ -48,7 +50,7 @@ class PoolService:Service() {
  private val control=object:ISlotControl.Stub(){
   override fun hello(version:Int,s:String?,cb:ISlotCallback?) {
    if(!allowed() || s==null || s.length!=36 || cb==null)return
-   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;slotLimit=if(version==RgbSlot.VERSION) 1 else 2;rgb=(version==RgbSlot.VERSION || version==RgbSlot.TWO_SLOT_VERSION) && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
+   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;referenceOnly=version==RgbSlot.CAMERA_REFERENCE_VERSION && packageName=="com.faceoslab.diagnostic";camera=referenceOnly || (version==RgbSlot.CAMERA_VERSION && packageName=="com.faceoslab.diagnostic");slotLimit=if(version==RgbSlot.VERSION || camera) 1 else 2;rgb=(camera || version==RgbSlot.VERSION || version==RgbSlot.TWO_SLOT_VERSION) && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
   }
   override fun registerSlot(s:String?,slot:Int,g:Long,m:SharedMemory?,cap:Int) {
    synchronized(lock){
@@ -83,7 +85,14 @@ class PoolService:Service() {
       val data=ByteArray(len);entry.map.duplicate().apply{position(0);limit(len);get(data)}
       digest=if(rgb){
        val consumer=engine ?: RgbProbeEngine(this@PoolService).also{engine=it;sampleResources("models_loaded")}
-       consumer.run(com.faceoslab.core.inference.ModelPreprocessing.Rgb(w,h,data)).signature().also{sampleResources("run_finished")}
+       val image=com.faceoslab.core.inference.ModelPreprocessing.Rgb(w,h,data)
+       val summary=when {
+        referenceOnly -> consumer.syntheticCameraSignature(image)
+        camera -> consumer.runDetected(image).status
+        else -> consumer.run(image).signature()
+       }
+       sampleResources("run_finished")
+       summary
       }else MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it)}
      }catch(_:Exception){result="FAILED_RUN"}
      finally{synchronized(lock){entry.busy=false;emit(id,slot,g,result,sent,digest);emit(id,slot,g,"RELEASED",sent);if(entry.closing || destroyed)dispose(slot,entry)}}

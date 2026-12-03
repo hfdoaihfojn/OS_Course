@@ -17,6 +17,14 @@ android {
         versionName = "0.3.0-m3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    buildTypes {
+        create("cameraLab") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".diagnostic"
+            matchingFallbacks += "debug"
+        }
+    }
+    if (providers.gradleProperty("cameraLabTest").isPresent) testBuildType = "cameraLab"
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(".local/m2/android-assets"))
     sourceSets.getByName("main").assets.srcDir(rootProject.file(".local/m3/assets"))
     buildFeatures { compose = true; aidl = true }

@@ -1,6 +1,8 @@
 package com.faceoslab.ipc
 
 internal object RgbSlot {
+ const val CAMERA_REFERENCE_VERSION=7
+ const val CAMERA_VERSION=6
  const val VERSION=4
  const val TWO_SLOT_VERSION=5
  const val CAPACITY=1280*720*3

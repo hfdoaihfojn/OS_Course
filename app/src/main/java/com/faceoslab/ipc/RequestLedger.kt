@@ -12,7 +12,8 @@ class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int
  data class Event(val state:String,val request:Long,val slot:Int,val generation:Long,
                   val logicalFree:Int,val physicalFree:Int,val queued:Int,val running:Int,val physical:Int,
                   val ns:Long=System.nanoTime(),val thread:Long=Thread.currentThread().id)
- data class Work(val id:Long,val slot:Int,val generation:Long,val data:ByteArray,val width:Int,val height:Int)
+ data class Frame(val cameraSession:String,val epoch:Long,val id:Long,val sensorNs:Long)
+ data class Work(val id:Long,val slot:Int,val generation:Long,val data:ByteArray,val width:Int,val height:Int,val frame:Frame?=null)
  private data class Entry(val work:Work,var terminal:Boolean=false)
  private val logical:Semaphore
  private val physical:Semaphore
@@ -29,11 +30,11 @@ class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int
   val e=Event(state,id,slot,gen,logical.availablePermits(),physical.availablePermits(),queue.size,active.values.count{!it.terminal},active.size)
   try{observer(e)}catch(_:Exception){} // telemetry failure cannot break resource accounting
  }
- @Synchronized fun offer(data:ByteArray,width:Int=data.size,height:Int=1):Long? {
+ @Synchronized fun offer(data:ByteArray,width:Int=data.size,height:Int=1,frame:Frame?=null):Long? {
   if(closed){event("REJECT_CLOSED");return null}
   require(data.isNotEmpty() && data.size<=maxBytes)
   if(queue.size==queueCapacity){val old=queue.removeFirst();event("DROPPED_QUEUED",old.id)}
-  val id=++next;queue.addLast(Work(id,0,0,data.copyOf(),width,height));event("QUEUED",id);return id
+  val id=++next;queue.addLast(Work(id,0,0,data.copyOf(),width,height,frame));event("QUEUED",id);return id
  }
  @Synchronized fun take():Work? {
   if(closed || queue.isEmpty() || physical.availablePermits()==0)return null
@@ -68,6 +69,8 @@ class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int
  @Synchronized fun physicalClosed(slot:Int,gen:Long) {
   active.values.firstOrNull{it.work.slot==slot && it.work.generation==gen}?.let{released(it.work.id,slot,gen)}
  }
+ @Synchronized fun frame(id:Long,slot:Int,gen:Long):Frame? =
+  active[id]?.work?.takeIf{it.slot==slot && it.generation==gen}?.frame
  @Synchronized fun activeWork()=active.values.map{it.work.copy(data=byteArrayOf())}
  @Synchronized fun snapshot():Event=Event("SNAPSHOT",0,0,0,logical.availablePermits(),physical.availablePermits(),queue.size,active.values.count{!it.terminal},active.size)
 }
