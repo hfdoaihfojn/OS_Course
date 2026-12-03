@@ -105,6 +105,16 @@ def run(pin):
             while True:
                 try:
                     page=advancing_page()
+                    if j % 5 == 0:
+                        session=page["camera_session"]
+                        used=(session in state["quarantine_ids"] or session in ids or
+                              digest(session.encode()) in load_protocol(PIN)[2] or
+                              any(session in (e.get("camera_session"),e.get("attempt"),e.get("file_id")) for e in closed))
+                        if used:
+                            if input("仍在旧相机会话。请点手机上的关闭检测，再重新进入 M4 身份与活体。看到新预览后按回车重查，输入 Q 暂停：").strip():
+                                return
+                            need(inventory()==before,"inventory changed before registration")
+                            continue
                     break
                 except ValueError as err:
                     if str(err) not in ("camera session not advancing","no recent frame from app process",
