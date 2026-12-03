@@ -10,7 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.zip.GZIPInputStream
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -42,8 +41,8 @@ class CameraIpcTest {
             foreground.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
     }
-    private fun fixture():Rgb = Rgb(320,240,inst.context.assets.open("m5c/pattern.rgb.gz").use {
-        GZIPInputStream(it).use { compressed -> compressed.readBytes() }
+    private fun fixture():Rgb = Rgb(320,240,inst.context.assets.open("m5c/pattern.rgb").use {
+        it.readBytes()
     })
     private fun waitFor(label:String,test:()->Boolean) {
         val deadline=SystemClock.elapsedRealtime()+30000

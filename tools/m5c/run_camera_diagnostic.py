@@ -55,6 +55,9 @@ def main():
         for model, relative in MODELS.items():
             if sha(z.read("assets/"+relative+".onnx")) != locked[model]:
                 raise ValueError("model lock mismatch " + model)
+    with zipfile.ZipFile(files[TEST]) as z:
+        if sha(z.read("assets/m5c/pattern.rgb")) != "eb63f4737f6f80eab6b598f723ed2885e954af2449edf93ebb0bc6c60a6381a8":
+            raise ValueError("packaged procedural fixture differs")
     manifest = {"original_sha":original_sha, "device":shell("getprop","ro.product.marketname"),
                 "model_lock_sha256":sha(lock.read_bytes()), "models":{m:locked[m] for m in MODELS},
                 "apk_sha":{p:sha(f.read_bytes()) for p,f in files.items()}, "wall_ready":a.wall_ready,
