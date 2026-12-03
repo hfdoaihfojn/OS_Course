@@ -8,7 +8,11 @@ from heldout_protocol import LABELS, ROOT, load_protocol
 
 REVIEWED_SHA = "36dc1e1138a660e9801dff351c7d84d3acb83c5b3482fe2d9d214e12d734e820"
 DEVIATION = "operator_reported_self_in_frame_with_photo_C"
-VERSION = "screen-03-mixed-presentation-v1"
+REVIEWED = {
+    REVIEWED_SHA: ("test-screen-03", DEVIATION, False),
+    "b717074a6f9bf3a5f506ea8f545c08201f38fa6887f8b2311e2b0bd081c390b0": ("test-screen-08", "operator_reports_possible_self_in_frame", None),
+}
+VERSION = "screen-reviewed-multiface-v2"
 EMPTY_EVENTS = {"CANCELLED_AT_STOP", "CANCELLED_STALE_RESULT", "NO_FACE", "NO_RESULT"}
 SCORE_KEYS = ("pad", "cosine", "gap", "top_candidate")
 MODELS = {"m3/spec.json":"scrfd_500m_kps", "m4/edgeface_xxs.json":"edgeface_xxs",
@@ -23,9 +27,13 @@ class RowConflict(ValueError):
 
 def admit(raw, *, expected_sha, closed, plan, mapping, truth, witness, synthetic=False):
     """Call only with receipts verified against the field chain (or a synthetic fixture)."""
-    need(plan["slot"] == "test-screen-03" and expected_sha == REVIEWED_SHA and
-         closed.get("presentation_deviation") == DEVIATION and closed.get("pure_screen") is False,
-         "reviewed mixed presentation only")
+    spec = REVIEWED.get(expected_sha)
+    need(spec is not None and plan["slot"] == spec[0] and
+         closed.get("presentation_deviation") == spec[1] and "pure_screen" in closed and
+         closed["pure_screen"] is spec[2], "review scope or operator disposition")
+    if spec[2] is None:
+        need(closed.get("actual_presentation") == "unconfirmed" and
+             closed.get("confirmed_pure_screen_eligible") is False, "unknown presentation required")
     protocol, cfg, excluded = load_protocol(PIN)
     bind = cfg["binding"]
     need(digest(raw) == expected_sha, "capture SHA")

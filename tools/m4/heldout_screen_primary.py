@@ -45,7 +45,7 @@ def historical():
 def metadata(root, closed, plan, inv, witness, synthetic=False):
     fid = closed["file_id"]
     capture_sha = inv["scores/"+fid]
-    if capture_sha != mixed.REVIEWED_SHA:
+    if capture_sha not in mixed.REVIEWED:
         need("presentation_deviation" not in closed, "unexpected presentation exception")
         return standard_metadata(root, closed, plan, inv, witness, synthetic)
     raw = (root/"scores"/(fid+".json")).read_bytes()
