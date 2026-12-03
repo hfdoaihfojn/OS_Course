@@ -62,7 +62,7 @@ def main():
     (a.out/"manifest.json").write_text(json.dumps(manifest,indent=2))
     if a.install:
         for pkg, path in files.items():
-            if shell("pm","path",pkg) and installed(pkg)==manifest["apk_sha"][pkg]:
+            if "package:"+pkg in shell("pm","list","packages",pkg).splitlines() and installed(pkg)==manifest["apk_sha"][pkg]:
                 continue
             try:
                 raw=adb("install","-r","-t",str(path),timeout=120)
