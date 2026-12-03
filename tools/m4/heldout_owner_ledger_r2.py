@@ -6,6 +6,7 @@ from heldout_protocol import LABELS, load_protocol
 
 
 REVIEWED_HEAD = "0ea28b8909e71902e3a1f6514265325c92dece5ed78548422f5513a15c621ba3"
+SLOT17_EXPORT_HEAD = "e1a6fbdc6102779e98e6c75c5d0d036ed563e83068cac624124afb15663a2146"
 NOTE_SHA = "e4c8c69d2563a2021769f798c59e8c6154f13293cca308f53d07f19cf8d98204"
 
 
@@ -36,7 +37,17 @@ def audit_segment(root, order, parents, baseline, old_ids, inventory=None):
     session_check = None
     for row in rows:
         kind, d = row["event"], row["data"]
-        if kind == "session_interrupted":
+        if kind == "session_ended_after_slot17":
+            expected = [s["slot"] for s in slots[7:10]]
+            need(cursor == 7 and active is None and row["seq"] == 23 and
+                 rows[21]["previous"] == SLOT17_EXPORT_HEAD and rows[21]["event"] == "closed" and
+                 rows[21]["data"]["slot"] == "test-known-17" and rows[21]["data"]["status"] == "recorded" and
+                 expected == ["test-known-18","test-known-19","test-known-20"] and
+                 d == dict(unexecuted=expected,reason="operator_exited_camera",session=session_check),
+                 "incorrect slot-17 interruption")
+            cursor = 10
+            session_check = None
+        elif kind == "session_interrupted":
             expected = [s["slot"] for s in slots[2:5]]
             need(row["previous"] == REVIEWED_HEAD and cursor == 2 and active is None and
                  expected == ["test-known-13","test-known-14","test-known-15"] and

@@ -4,7 +4,24 @@ import json
 from heldout_owner_first import (SEG, PIN, HEAD, HOLD, LABEL, approved, load_protocol, verify_extension,
     historical, inventory, checks, previous, receipt, write_once, packed, now, live_page, history,
     digest, metadata, need, save)
-from heldout_owner_ledger_r2 import audit_segment
+from heldout_owner_ledger_r2 import audit_segment, SLOT17_EXPORT_HEAD
+from pathlib import Path
+import heldout_admission_v4_candidate as approved_slot17
+
+SLOT17_ADAPTER = "6aa47c3c5af8f35aafc68ecb02d15c77b1a4d75629e813201f0907f6b9ae6ead"
+
+
+def slot17_metadata(root, record, plan, inv, witness):
+    need(plan["slot"] == record["slot"] == "test-known-17", "slot-17 approval scope")
+    need(digest(Path(approved_slot17.__file__).read_bytes().replace(b"\r\n",b"\n")) == SLOT17_ADAPTER, "adapter SHA")
+    fid = record["file_id"]
+    raw = (root/"scores"/(fid+".json")).read_bytes()
+    mapping = (root/"maps"/(fid+".json")).read_bytes()
+    truth = (root/"truth"/(fid+".json")).read_bytes()
+    need(digest(mapping)==inv["maps/"+fid] and digest(truth)==record["truth_sha256"], "slot 17 sidecars")
+    return approved_slot17.admit(raw, expected_sha=inv["scores/"+fid], closed=record, plan=plan,
+                                 mapping=json.loads(mapping), truth=json.loads(truth), witness=witness)
+
 
 def verify_segment(order,parents,base,ids,actual=None):
     state=audit_segment(SEG,order,parents,base,ids,actual)
@@ -25,7 +42,11 @@ def verify_segment(order,parents,base,ids,actual=None):
                  w["camera_session"] == closed[0]["data"]["camera_session"],"wrong reviewed incident")
             continue
         need(record["status"]=="recorded","previous field incident requires review")
-        metadata(SEG,record,plan,state["inventory"],w)
+        if plan["slot"] == "test-known-17":
+            need(event["previous"] == SLOT17_EXPORT_HEAD, "reviewed export binding")
+            slot17_metadata(SEG,record,plan,state["inventory"],w)
+        else:
+            metadata(SEG,record,plan,state["inventory"],w)
         if (i+1)%5==0:
             name=plan["session_plan"]+".json"
             expected_seals.add(name)
@@ -45,7 +66,7 @@ def run(pin):
         actual=inventory()
         state,closed=verify_segment(order,parents,base,ids,actual)
         i=state["cursor"]
-        need(i >= 5,"interruption receipt required")
+        need(i >= 10,"approved interruption receipt required")
         if i >= 20:return
         group=slots[i]["session_plan"]
         need(slots[i]["group"] == "known", "owner-only session")
