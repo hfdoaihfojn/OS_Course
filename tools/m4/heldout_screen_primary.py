@@ -8,7 +8,8 @@ from heldout_protocol import load_protocol, LABELS
 from field_collect import checks, inventory, adb, PACKAGE, REMOTE, verify_extension, LABEL
 from field_ledger import PIN, classify, digest, history, need, now, packed, receipt, unique_id, write_once
 import heldout_unknown_primary as prior
-from heldout_segment import metadata
+from heldout_segment import metadata as standard_metadata
+import screen03_deviation as mixed
 
 EV = owner.EV.parent/"screen-after-unknown"
 ORDER_SHA = "53a3d2189fee6c674b5f33b5d7ac9acdf34abeec2c88c10b89769f1d2910b078"
@@ -39,6 +40,20 @@ def historical():
     for rec in closed:
         ids.update(rec[k] for k in ("camera_session","attempt","file_id"))
     return state["inventory"],ids,{"participant_sealed":True}
+
+
+def metadata(root, closed, plan, inv, witness, synthetic=False):
+    fid = closed["file_id"]
+    capture_sha = inv["scores/"+fid]
+    if capture_sha != mixed.REVIEWED_SHA:
+        need("presentation_deviation" not in closed, "unexpected presentation exception")
+        return standard_metadata(root, closed, plan, inv, witness, synthetic)
+    raw = (root/"scores"/(fid+".json")).read_bytes()
+    mapping = (root/"maps"/(fid+".json")).read_bytes()
+    truth = (root/"truth"/(fid+".json")).read_bytes()
+    need(digest(mapping)==inv["maps/"+fid] and digest(truth)==closed["truth_sha256"], "sidecar SHA")
+    return mixed.admit(raw, expected_sha=capture_sha, closed=closed, plan=plan,
+                       mapping=json.loads(mapping), truth=json.loads(truth), witness=witness, synthetic=synthetic)
 
 
 def verify_segment(order,parents,base,ids,actual=None):
