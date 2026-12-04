@@ -7,12 +7,14 @@ from contracts import metrics,softmax
 ROOT=Path(__file__).resolve().parents[2];ASSETS=ROOT/'.local/m2/android-assets/m2'
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--adb',required=True);ap.add_argument('--serial',required=True);ap.add_argument('--camera-lab',action='store_true',help='Isolated diagnostic runtime regression; preserve historical M2 latest pointer');args=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument('--adb',required=True);ap.add_argument('--serial',required=True);ap.add_argument('--camera-lab',action='store_true',help='Isolated diagnostic runtime regression; preserve historical M2 latest pointer')
+ ap.add_argument('--diagnostic-app',type=Path);ap.add_argument('--diagnostic-output',type=Path);args=ap.parse_args()
+ if (args.diagnostic_app or args.diagnostic_output) and not args.camera_lab:ap.error('isolated cameraLab options only')
  variant='cameraLab' if args.camera_lab else 'debug'
  package_id='com.faceoslab.diagnostic' if args.camera_lab else 'com.faceoslab'
- app_path=ROOT/f'app/build/outputs/apk/{variant}/app-{variant}.apk'
+ app_path=args.diagnostic_app or ROOT/f'app/build/outputs/apk/{variant}/app-{variant}.apk'
  test_path=ROOT/f'app/build/outputs/apk/androidTest/{variant}/app-{variant}-androidTest.apk'
- run_id=datetime.datetime.now().strftime('%Y%m%d-%H%M%S');out=(ROOT/'docs/evidence/m4/runtime-integration-20261204' if args.camera_lab else ROOT/'docs/evidence/m2')/('android-'+run_id);out.mkdir(parents=True)
+ run_id=datetime.datetime.now().strftime('%Y%m%d-%H%M%S');out=(ROOT/'docs/evidence/m4/runtime-integration-20261204' if args.camera_lab else ROOT/'docs/evidence/m2')/('android-'+run_id);out=args.diagnostic_output or out;out.mkdir(parents=True)
  local=ROOT/'.local/m2/runs'/run_id;local.mkdir(parents=True)
  history=[]
  def adb(*a,timeout=180,check=True):
