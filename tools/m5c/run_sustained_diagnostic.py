@@ -22,6 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("adb", "serial", "app", "test", "output"):
         parser.add_argument(arg)
+    parser.add_argument("--combined-wall-ready", action="store_true",
+                        help="operator confirmed unmanned wall; run camera producer with synthetic consumer")
     a = parser.parse_args()
     out = Path(a.output)
     out.mkdir(parents=True, exist_ok=False)
@@ -56,6 +58,16 @@ def main():
         rgb=hashlib.sha256(z.read("assets/m5c/pattern.rgb")).hexdigest()
     if rgb!="eb63f4737f6f80eab6b598f723ed2885e954af2449edf93ebb0bc6c60a6381a8":raise ValueError("wrong fixed RGB")
     (out/"binding.json").write_text(json.dumps(dict(runtime=versions[0],native=native,rgb=rgb),indent=2))
+    if a.combined_wall_ready:
+        if versions != ["1.25.1"]:raise ValueError("combined experiment requires candidate")
+        lock=root/"docs/models/model-lock.json"
+        models={m["id"]:m["converted_onnx_sha256"] for m in json.loads(lock.read_bytes())["models"]}
+        with zipfile.ZipFile(a.app) as z:
+            for model,path in {"scrfd_500m_kps":"m3/scrfd","minifas_v2":"m4/minifas_v2","edgeface_xxs":"m4/edgeface_xxs"}.items():
+                if hashlib.sha256(z.read("assets/"+path+".onnx")).hexdigest()!=models[model]:
+                    raise ValueError("model lock mismatch "+model)
+        (out/"source.json").write_text(json.dumps(dict(head=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),
+            model_lock=hashlib.sha256(lock.read_bytes()).hexdigest(),source="wall camera; procedural 320x240 consumer"),indent=2))
     power=record("battery-start.txt","shell","dumpsys","battery")
     if "USB powered: true" not in power or "mWakefulness=Awake" not in invoke("shell","dumpsys","power"):
         raise RuntimeError("requires USB power and awake screen")
@@ -75,6 +87,11 @@ def main():
     record("power-before.txt","shell","dumpsys","battery")
     record("exits-before.txt","shell","dumpsys","activity","exit-info",PKG)
     method="com.faceoslab.ipc.CameraIpcTest#"
+    if a.combined_wall_ready:
+        if "android.permission.CAMERA: granted=true" not in invoke("shell","dumpsys","package",PKG):
+            raise ValueError("camera permission absent")
+        launch=["shell","am","start","-W","-n",PKG+"/com.faceoslab.ipc.CameraDiagnosticActivity"]
+        record("reference-foreground.txt",*launch)
     local=record("local.txt","shell","am","instrument","-w","-e","class",method+"localSynthetic",RUNNER)
     if "OK (1 test)" not in local:raise RuntimeError("local reference failed")
     invoke("shell","am","force-stop",PKG)
@@ -82,7 +99,12 @@ def main():
         return set(invoke("shell","run-as",PKG,"ls","files").splitlines())
     old_files=inventory()
     t=invoke("shell","date","+%s")+".000"
-    cmd=base+["shell","am","instrument","-w","-e","class",method+"sustainedSingleWorker",RUNNER]
+    if a.combined_wall_ready:
+        record("reference.json","shell","run-as",PKG,"cat","files/camera-synthetic-local.json")
+        record("combined-foreground.txt",*launch)
+    case="combinedWallAndPattern" if a.combined_wall_ready else "sustainedSingleWorker"
+    extra=["-e","wallReady","yes"] if a.combined_wall_ready else []
+    cmd=base+["shell","am","instrument","-w","-e","class",method+case,*extra,RUNNER]
     (out/"instrument-command.json").write_text(json.dumps(cmd[3:]))
     with (out/"instrument.txt").open("wb") as f:
         proc=subprocess.Popen(cmd,stdout=f,stderr=subprocess.STDOUT)
@@ -97,6 +119,9 @@ def main():
             if proc.poll() is None:
                 invoke("shell","am","force-stop",PKG);proc.wait(timeout=15)
             record("stages.txt","logcat","-d","-T",t,"-v","epoch","-s","FaceOSRgb:I")
+            if a.combined_wall_ready:
+                record("events.txt","logcat","-d","-T",t,"-v","threadtime","-s","FaceOSCameraIPC:I","FaceOSCameraMem:I","FaceOSRgb:I")
+                (out/"instrument-exit.txt").write_text(str(proc.returncode))
             for name in sorted(inventory()-old_files):
                 if re.fullmatch(r"sustained-[0-9a-f-]{36}\.jsonl",name):
                     record(name,"shell","run-as",PKG,"cat","files/"+name)

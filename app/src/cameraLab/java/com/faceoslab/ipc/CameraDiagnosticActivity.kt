@@ -77,13 +77,17 @@ class CameraDiagnosticActivity : ComponentActivity() {
     internal fun activeGateway() = pool
     internal fun diagnosticText() = status.text.toString()
 
-    internal fun startDiagnostic() {
+    internal fun startDiagnostic(
+        fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb? = null,
+        observe:(Map<String,Any>) -> Unit = {}
+    ) {
         if(pool!=null)return
         if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.CAMERA);return
         }
         val weak=WeakReference(this)
-        val gateway=PoolGateway.camera(applicationContext) { e ->
+        val listener:(Map<String,Any>) -> Unit = { e ->
+            observe(e)
             val state=e["state"]
             val source=e["session"] as String
             Log.i("FaceOSCameraIPC",e.filterKeys { it!="digest" }.toString())
@@ -97,6 +101,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
                 weak.get()?.let { page -> page.main.post { page.handle(source,e) } }
             }
         }
+        val gateway=if(fixture==null) PoolGateway.camera(applicationContext,listener) else PoolGateway.syntheticCameraReference(applicationContext,listener)
         if(!CameraSlotOwner.gateway.compareAndSet(null,gateway)) {
             gateway.close();status.text="上次诊断资源尚未确认释放";return
         }
@@ -110,7 +115,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
             camera.cameraSelector=CameraSelector.DEFAULT_FRONT_CAMERA
             camera.setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
             camera.imageAnalysisBackpressureStrategy=ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image) }
+            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture) }
             preview.controller=camera
             camera.bindToLifecycle(this)
             val initialization=camera.initializationFuture
@@ -135,7 +140,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         }
     }
 
-    private fun consume(source:PoolGateway,image:ImageProxy) {
+    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?) {
         val id=frames.incrementAndGet()
         var closeStatus="pending"
         val release=FrameRelease {
@@ -159,7 +164,8 @@ class CameraDiagnosticActivity : ComponentActivity() {
             release.attempt()?.let { throw it }
             if(pool===source && epoch.get()==generation) {
                 val metadata=RequestLedger.Frame(session,generation,id,stamp)
-                outcome=if(source.offerCamera(rgb.bytes,rgb.width,rgb.height,metadata)!=null)"OFFERED" else "CLOSED"
+                val payload=fixture ?: rgb
+                outcome=if(source.offerCamera(payload.bytes,payload.width,payload.height,metadata)!=null)"OFFERED" else "CLOSED"
             }
         } catch(e:Exception){outcome="FAILED_"+e.javaClass.simpleName}
         finally {

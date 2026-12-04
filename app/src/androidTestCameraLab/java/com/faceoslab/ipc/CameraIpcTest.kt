@@ -141,6 +141,53 @@ class CameraIpcTest {
         }
     }
 
+    @Test fun combinedWallAndPattern() {
+        require(InstrumentationRegistry.getArguments().getString("wallReady")=="yes")
+        val image=fixture()
+        val reference=JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText())
+        require(reference.length()==12 && reference.getString("status")=="THREE_MODELS_RAN")
+        val events=java.util.concurrent.LinkedBlockingQueue<Map<String,Any>>()
+        val manager=ctx.getSystemService(android.app.ActivityManager::class.java)
+        activity().use { foreground ->
+            sample("main_before")
+            lateinit var gateway:PoolGateway
+            foreground.onActivity { it.startDiagnostic(image){e -> events.add(e)};gateway=checkNotNull(it.activeGateway()) }
+            var high=0
+            var completed=0
+            val end=SystemClock.elapsedRealtime()+30000
+            try {
+                while(completed<12) {
+                    check(SystemClock.elapsedRealtime()<end){"combined deadline"}
+                    val e=events.poll(250,java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    val state=e["state"]
+                    check(state !in setOf("TIMEOUT","DISCONNECTED","BINDING_DIED","REMOTE_FAILED_RUN","FAILED_EXECUTOR","TRANSPORT_UNCONFIRMED","UNBOUND")){"failed event $state"}
+                    if(state!="REMOTE_RESULT")continue
+                    val actual=JSONObject(e["digest"] as String)
+                    assertEquals(reference.keys().asSequence().toSet(),actual.keys().asSequence().toSet())
+                    reference.keys().forEach { assertEquals(it,reference.getString(it),actual.getString(it)) }
+                    val pid=(e["remote_pid"] as Number).toInt()
+                    val start=SystemClock.elapsedRealtime()
+                    val fd=inst.uiAutomation.executeShellCommand("run-as com.faceoslab.diagnostic cat /proc/$pid/smaps_rollup")
+                    val raw=android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { it.readText() }
+                    val pss=raw.lineSequence().first { it.startsWith("Pss:") }.substringAfter(":").trim().substringBefore(" ").toLong()
+                    val mainPss=Debug.getPss()
+                    val memory=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                    completed++
+                    android.util.Log.i("FaceOSCameraMem","stage=combined count=$completed request=${e["request"]} pid=$pid svc_pss=$pss main_pss=$mainPss begin_ms=$start end_ms=${SystemClock.elapsedRealtime()} available_bytes=${memory.availMem} low=${memory.lowMemory}")
+                    high=if(pss>365762) high+1 else 0
+                    check(!memory.lowMemory && high<2){"combined resource stop"}
+                    if(completed==1)sample("main_consuming")
+                }
+            } finally {
+                foreground.onActivity{it.stopDiagnostic("组合诊断结束")}
+                waitFor("physical shutdown"){gateway.workersShutdown() && gateway.localDescriptors()==0}
+                sample("main_closed")
+            }
+            assertEquals(1,gateway.snapshot().physicalFree)
+            assertEquals(1,gateway.snapshot().logicalFree)
+        }
+    }
+
     @Test fun emptySceneLifecycle() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("wallReady")=="yes")
         activity().use { scenario ->
