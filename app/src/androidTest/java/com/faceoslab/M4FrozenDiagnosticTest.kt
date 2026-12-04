@@ -21,6 +21,53 @@ class M4FrozenDiagnosticTest {
         }
     }
 
+    @Test fun realDetectionsDriveFrozenPolicyOnSyntheticRgb() {
+        val ctx = inst.targetContext
+        val image = Rgb(320,240,inst.context.assets.open("m5c/pattern.rgb").use { it.readBytes() })
+        val blank = Rgb(320,240,ByteArray(image.bytes.size))
+        val pair = Rgb(640,240,ByteArray(image.bytes.size*2) { i ->
+            val row = i/(640*3)
+            image.bytes[row*320*3 + i%(320*3)]
+        })
+        val name = "detected-diag-${UUID.randomUUID()}.db"
+        val trace = org.json.JSONArray()
+        try {
+            IdentityRepository.isolated(ctx,name).use { repo ->
+                ScrfdDetector(ctx).use { detector ->
+                    BusinessPipeline.frozenDiagnostic(ctx,repo).use { pipeline ->
+                        for ((index,input) in listOf(image,image,image,blank,pair,image).withIndex()) {
+                            val stages = mutableListOf<String>()
+                            val epoch = if(index<5) 1L else 2L
+                            val frame = com.faceoslab.camera.evaluateDetectedFrame(input,detector,pipeline,epoch,false,
+                                { 500L*index },stages::add)
+                            val decision = checkNotNull(frame.decision)
+                            val expectedFaces = when(index){3->0;4->2;else->1}
+                            trace.put(org.json.JSONObject().put("frame",index+1).put("epoch",epoch)
+                                .put("faces",frame.faces.size).put("state",decision.text)
+                                .put("stages",org.json.JSONArray(stages)))
+                            assertEquals(expectedFaces,frame.faces.size)
+                            assertNull(decision.scores)
+                            assertTrue(stages.contains("POSTPROCESS_END"))
+                            val downstream=stages.filter { it.startsWith("M4_") }
+                            if(expectedFaces==1) {
+                                assertEquals(listOf("M4_PAD_START","M4_PAD_END","M4_EMBED_START","M4_EMBED_END"),downstream)
+                                assertTrue(decision.text in setOf("仅诊断 · INSUFFICIENT","仅诊断 · ATTACK_SUSPECTED","仅诊断 · UNKNOWN"))
+                            } else {
+                                assertTrue(downstream.isEmpty())
+                                assertTrue(decision.text.startsWith(if(expectedFaces==0)"无人脸" else "多人"))
+                            }
+                        }
+                        assertTrue(repo.summaries().isEmpty())
+                    }
+                }
+            }
+        } finally {
+            File(ctx.filesDir,"detected-business-synthetic.json").writeText(trace.toString(2))
+            ctx.deleteDatabase(name)
+            java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("faceos-test-$name") }
+        }
+    }
+
     @Test fun isolatedPipelineWithRealModelsAndNoEnrollment() {
         val ctx = inst.targetContext
         assertNull(PolicyConfiguration.load().policy)

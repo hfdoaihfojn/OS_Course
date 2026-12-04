@@ -139,7 +139,7 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");if(resetBeforeInference.getAndSet(false))business?.reset();M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val policyTime=SystemClock.elapsedRealtime();val decision=business?.process(rgb,faces,epoch,policyTime,scoreToken!=null){stage->event(id,"M4_$stage")}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->event(id,stage)}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
@@ -147,7 +147,7 @@ class LiveScreen:ComponentActivity(){
     event(id,"RUN_END")
     postOutcome(id,epoch) {
      val target=preview.outputTransform
-     if(target==null){clearResults();status.text="等待预览坐标变换";event(id,"DROPPED_NO_TRANSFORM")}
+     if(target==null){resetBeforeInference.set(true);clearResults();status.text="等待预览坐标变换";event(id,"DROPPED_NO_TRANSFORM")}
      else {
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
@@ -189,7 +189,12 @@ class LiveScreen:ComponentActivity(){
  internal fun applyForTest(id:Long,epoch:Long){postOutcome(id,epoch){showResult(id,listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f)),1)}}
  internal fun bindingPendingForTest()=bindEpoch!=null
  internal fun retryBindingForTest(){bind()}
+ // The UI publishes an invalidation before releasing busy. Only the inference worker mutates PAD history.
+ internal fun beforeInferenceFrame(reset:()->Unit) {
+  if(resetBeforeInference.getAndSet(false))reset()
+ }
  private fun failFrame(id:Long,stage:String,e:Exception){
+  if(stage=="APPLY")resetBeforeInference.set(true)
   try {clearResults();status.text=getString(com.faceoslab.R.string.detection_failed_stage,stage)}
   catch(_:Exception){event(0,"ERROR_PRESENTATION_FAILED")}
   finally {event(id,"FAILED_${stage}_${e.javaClass.simpleName}")}
@@ -199,7 +204,7 @@ class LiveScreen:ComponentActivity(){
    try {if(!valid(epoch))event(id,"CANCELLED_BEFORE_APPLY") else try{M3TestHooks.beforeApply?.invoke();apply()}catch(e:Exception){failFrame(id,"APPLY",e)}}
    finally {busy.set(false)}
   }
-  if(!accepted){event(id,"CANCELLED_UI_REJECTED");busy.set(false)}
+  if(!accepted){resetBeforeInference.set(true);event(id,"CANCELLED_UI_REJECTED");busy.set(false)}
  }
  private fun unbindOwned(){
   cameraUseCase?.clearAnalyzer()

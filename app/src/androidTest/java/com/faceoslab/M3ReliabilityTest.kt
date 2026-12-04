@@ -63,6 +63,34 @@ class M3ReliabilityTest {
   finally{release.countDown();finish(a)}
  }
  @Test fun runFailureReleasesFrameAndBusy(){M3TestHooks.beforeRun={throw IllegalStateException("injected")};checkFrameFailure("FAILED_RUN")}
+ @Test fun uiFailureBreaksFrozenPadHistoryBeforeNextInference() {
+  val page=launch()
+  val worker=java.util.concurrent.Executors.newSingleThreadExecutor()
+  val policy=com.faceoslab.identity.FrozenDiagnosticPolicy.create()
+  val feature=FloatArray(512).apply { this[0]=1f }
+  val owner=com.faceoslab.identity.IdentityMatching.Candidate("fixture",listOf(feature))
+  val statuses=mutableListOf<String>()
+  fun tick(ms:Long) {
+   statuses+=worker.submit<String> {
+    page.beforeInferenceFrame(policy::clear)
+    policy.evaluate(com.faceoslab.identity.PadStability.Key(1,1,8,0),ms,.99,feature,listOf(owner)).status.name
+   }.get(5,TimeUnit.SECONDS)
+  }
+  try {
+   await { events.any{it.second=="MODEL_READY"} }
+   tick(0);tick(100)
+   inst.runOnMainSync {page.applyForTest(101,page.epochForTest())}
+   await {events.any{it==(101L to "APPLIED")}}
+   tick(200)
+   M3TestHooks.beforeApply={throw IllegalStateException("synthetic presentation fault")}
+   inst.runOnMainSync {page.applyForTest(102,page.epochForTest())}
+   await {events.any{it==(102L to "FAILED_APPLY_IllegalStateException")}}
+   inst.runOnMainSync {assertEquals(0,page.faceCountForTest());assertNull(page.businessStateForTest().first)}
+   tick(300);tick(400);tick(500)
+   android.util.Log.i("FaceOSPolicyTest","synthetic_ms=0,100,200,300,400,500 statuses="+statuses.joinToString(","))
+   assertEquals(listOf("INSUFFICIENT","INSUFFICIENT","MATCH","INSUFFICIENT","INSUFFICIENT","MATCH"),statuses)
+  } finally {worker.shutdown();finish(page)}
+ }
  @Test fun uiApplyFailureContainedAndBusyReleased(){M3TestHooks.beforeApply={throw IllegalArgumentException("injected transform")};checkFrameFailure("FAILED_APPLY")}
  @Test fun rejectedExecutorAndCloseFallback(){checkFrameFailure("FAILED_CONVERT_OR_SUBMIT",true)}
  @Test fun stopStartInvalidatesTextAndRejectsOldGeneration(){
