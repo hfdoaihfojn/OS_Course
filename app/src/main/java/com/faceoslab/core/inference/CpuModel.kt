@@ -37,12 +37,15 @@ class CpuModel(
         } catch (failure: Exception) { session.close(); throw failure }
     }
     @Synchronized
-    fun run(input: FloatArray): Map<String, Output> {
+    fun run(input: FloatArray, runTiming:((Long,Long)->Unit)?=null): Map<String, Output> {
         check(!closed) { "Model already closed" }
         require(input.size.toLong() == shape.fold(1L) { a, b -> a * b }) { "Input element count mismatch" }
         require(input.all { it.isFinite() }) { "Input must be finite" }
         return OnnxTensor.createTensor(environment, FloatBuffer.wrap(input), shape).use { tensor ->
-            session.run(mapOf(inputName to tensor)).use { results ->
+            val feeds=mapOf(inputName to tensor)
+            val begin=if(runTiming!=null) android.os.SystemClock.elapsedRealtimeNanos() else 0L
+            session.run(feeds).use { results ->
+                runTiming?.invoke(begin,android.os.SystemClock.elapsedRealtimeNanos())
                 outputNames.associateWith { name ->
                     val output = results.get(name).orElseThrow() as OnnxTensor
                     require(output.info.type == OnnxJavaType.FLOAT)

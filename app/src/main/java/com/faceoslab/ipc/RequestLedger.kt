@@ -12,7 +12,7 @@ class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int
  data class Event(val state:String,val request:Long,val slot:Int,val generation:Long,
                   val logicalFree:Int,val physicalFree:Int,val queued:Int,val running:Int,val physical:Int,
                   val ns:Long=System.nanoTime(),val thread:Long=Thread.currentThread().id)
- data class Frame(val cameraSession:String,val epoch:Long,val id:Long,val sensorNs:Long)
+ data class Frame(val cameraSession:String,val epoch:Long,val id:Long,val sensorNs:Long,val callbackNs:Long?=null,val convertStart:Long?=null,val convertEnd:Long?=null)
  data class Work(val id:Long,val slot:Int,val generation:Long,val data:ByteArray,val width:Int,val height:Int,val frame:Frame?=null)
  private data class Entry(val work:Work,var terminal:Boolean=false)
  private val logical:Semaphore

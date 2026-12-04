@@ -40,6 +40,11 @@ class CameraDiagnosticActivity : ComponentActivity() {
     private val frames = AtomicLong()
     private val session = UUID.randomUUID().toString()
     @Volatile private var pool:PoolGateway? = null
+    @Volatile private var monitor:DiagnosticMonitor?=null
+    private lateinit var monitorView:TextView
+    private var sampler:java.util.concurrent.ScheduledExecutorService?=null
+    private var producer:java.util.concurrent.ScheduledExecutorService?=null
+    private var uiSink:((Map<String,Any>)->Unit)?=null
     private var controller:LifecycleCameraController? = null
     private lateinit var preview:PreviewView
     private lateinit var status:TextView
@@ -67,6 +72,9 @@ class CameraDiagnosticActivity : ComponentActivity() {
         status=TextView(this).apply { text="M5c 单槽诊断。请将前摄朝向无人墙面。" }
         preview=PreviewView(this).apply { scaleType=PreviewView.ScaleType.FIT_CENTER }
         controls.addView(status)
+        controls.addView(Button(this).apply { text="M6 系统监控 · 合成输入";setOnClickListener { startPattern() } })
+        monitorView=TextView(this).apply { textSize=13f;text="系统监控待启动" }
+        controls.addView(monitorView)
         controls.addView(Button(this).apply { text="开始相机诊断";setOnClickListener { startDiagnostic() } })
         controls.addView(Button(this).apply { text="停止并释放";setOnClickListener { stopDiagnostic("已停止") } })
         layout.addView(preview,LinearLayout.LayoutParams(-1,0,1f))
@@ -74,20 +82,29 @@ class CameraDiagnosticActivity : ComponentActivity() {
         ViewCompat.requestApplyInsets(layout)
     }
 
+    internal fun startPattern(observe:(Map<String,Any>)->Unit={}) {
+        if(pool!=null)return
+        val bytes=assets.open("m6/pattern.rgb.gz").use{java.util.zip.GZIPInputStream(it).use { stream->stream.readBytes() }}
+        startDiagnostic(com.faceoslab.core.inference.ModelPreprocessing.Rgb(320,240,bytes),syntheticOnly=true,observe=observe)
+    }
+    internal fun monitorText()=monitorView.text.toString()
     internal fun activeGateway() = pool
     internal fun diagnosticText() = status.text.toString()
 
     internal fun startDiagnostic(
         fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb? = null,
         proxyObserver:((Map<String,Any>)->Unit)? = null,
+        syntheticOnly:Boolean=false,
         observe:(Map<String,Any>) -> Unit = {}
     ) {
         if(pool!=null)return
-        if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
+        if(!syntheticOnly && ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.CAMERA);return
         }
+        val measured=syntheticOnly || (fixture==null && proxyObserver==null)
         val weak=WeakReference(this)
         val listener:(Map<String,Any>) -> Unit = { e ->
+            if(measured)weak.get()?.monitor?.event(e)
             observe(e)
             val state=e["state"]
             val source=e["session"] as String
@@ -108,9 +125,39 @@ class CameraDiagnosticActivity : ComponentActivity() {
         }
         epoch.incrementAndGet()
         pool=gateway
+        gateway.measured=measured
+        if(measured){
+            uiSink=observe
+            val current=DiagnosticMonitor(gateway.session)
+            monitor=current
+            val mainProc=ProcReader();val svcProc=ProcReader()
+            sampler=Executors.newSingleThreadScheduledExecutor().also { executor->
+                executor.scheduleWithFixedDelay({
+                    if(current.active && pool===gateway){
+                        val a=mainProc.read(android.os.Process.myPid())
+                        val b=current.service?.let{svcProc.read(it)}
+                        val snap=gateway.snapshot()
+                        val value=current.text(snap,mainProc.label(a),b?.let{svcProc.label(it)} ?: "不可用")
+                        observe(mapOf("state" to "MONITOR_SAMPLE","session" to gateway.session,"ns" to android.os.SystemClock.elapsedRealtimeNanos(),"main_proc" to a,"service_proc" to (b ?: emptyMap<String,Any>()),"queued" to snap.queued,"logical_free" to snap.logicalFree,"physical_free" to snap.physicalFree,"running" to snap.running,"physical" to snap.physical))
+                        main.post{if(pool===gateway && monitor===current)monitorView.text=if(current.active)value else "会话已停止 · 指标不可用"}
+                    }
+                },0,500,java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        }
         gateway.timeoutMs=10000
         try {
             gateway.bind()
+            if(syntheticOnly){
+                val input=checkNotNull(fixture)
+                status.text="M6 · 固定合成图 · K=1"
+                producer=Executors.newSingleThreadScheduledExecutor().also{executor->
+                    executor.scheduleWithFixedDelay({if(pool===gateway && gateway.isReady()){
+                        val now=android.os.SystemClock.elapsedRealtimeNanos()
+                        gateway.offerCamera(input.bytes,input.width,input.height,RequestLedger.Frame(session,epoch.get(),frames.incrementAndGet(),now))
+                    }},0,70,java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+                return
+            }
             val camera=LifecycleCameraController(this)
             controller=camera
             camera.cameraSelector=CameraSelector.DEFAULT_FRONT_CAMERA
@@ -132,16 +179,19 @@ class CameraDiagnosticActivity : ComponentActivity() {
         if(pool?.session!=source)return
         if(e["state"]!="CAMERA_RESULT"){stopDiagnostic("诊断已停止 "+e["state"]);return}
         if(e["camera_session"]!=session || e["epoch"]!=epoch.get())return
-        status.text=when(e["summary"]) {
+        val summary=e["summary"].toString()
+        status.text=when(if(summary.startsWith("{"))org.json.JSONObject(summary).optString("status") else summary) {
             "NO_FACE" -> "远端 SCRFD 已执行，无人脸"
             "MULTIPLE_FACES" -> "远端检测到多人，跳过下游"
             "SMALL_FACE","POOR_GEOMETRY" -> "检测几何不足，跳过下游"
             "THREE_MODELS_RAN" -> "远端三模型已执行"
             else -> "远端诊断结果无效"
         }
+        uiSink?.invoke(e.filterKeys{it!="summary"}+mapOf("state" to "UI_APPLIED","ns" to android.os.SystemClock.elapsedRealtimeNanos(),"tid" to android.os.Process.myTid()))
     }
 
     private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?,proxyObserver:((Map<String,Any>)->Unit)?) {
+        val callbackNs=android.os.SystemClock.elapsedRealtimeNanos()
         val id=frames.incrementAndGet()
         var closeStatus="pending"
         val release=FrameRelease {
@@ -159,12 +209,14 @@ class CameraDiagnosticActivity : ComponentActivity() {
             if(!RgbSlot.valid(w,h,w*h*3)){outcome="OVERSIZE";return}
             require(image.format==android.graphics.ImageFormat.YUV_420_888)
             val stamp=image.imageInfo.timestamp
+            val yuvStart=android.os.SystemClock.elapsedRealtimeNanos()
             val rgb=FrameTransformer.rgb(w,h,image.planes.map {
                 FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)
             },degrees,crop.left,crop.top)
+            val yuvEnd=android.os.SystemClock.elapsedRealtimeNanos()
             release.attempt()?.let { throw it }
             if(pool===source && epoch.get()==generation) {
-                val metadata=RequestLedger.Frame(session,generation,id,stamp)
+                val metadata=RequestLedger.Frame(session,generation,id,stamp,callbackNs,yuvStart,yuvEnd)
                 val payload=fixture ?: rgb
                 outcome=if(source.offerCamera(payload.bytes,payload.width,payload.height,metadata)!=null)"OFFERED" else "CLOSED"
             }
@@ -181,6 +233,10 @@ class CameraDiagnosticActivity : ComponentActivity() {
     internal fun stopDiagnostic(message:String) {
         val old=pool
         pool=null
+        producer?.shutdownNow();producer=null
+        sampler?.shutdownNow();sampler=null
+        monitor=null;uiSink=null
+        monitorView.text="会话已停止 · 指标不可用"
         epoch.incrementAndGet()
         try { controller?.clearImageAnalysisAnalyzer(); controller?.unbind() }
         finally {controller=null;try { preview.controller=null } finally {old?.close();status.text=message}}

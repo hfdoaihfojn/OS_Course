@@ -9,7 +9,7 @@ import com.faceoslab.identity.FaceAlignment
 internal data class DetectedOutput(val status:String)
 
 /** Input coordinates already refer to the cropped, rotated, unmirrored RGB image. */
-internal fun detectedInputs(image:Rgb, faces:List<Face>,
+internal fun detectedInputs(image:Rgb, faces:List<Face>, spans:RunSpans?=null,
     run:(String,FloatArray)->Map<String,CpuModel.Output>):DetectedOutput {
     if (faces.isEmpty()) return DetectedOutput("NO_FACE")
     if (faces.size != 1) return DetectedOutput("MULTIPLE_FACES")
@@ -29,8 +29,9 @@ internal fun detectedInputs(image:Rgb, faces:List<Face>,
             outputs.values.forEach { it.values.fill(0f) }
         }
     }
-    execute("minifas_v2", ModelPreprocessing.prepare("minifas_v2",image,intArrayOf(x,y,w,h)))
-    val aligned = FaceAlignment.warp(image,transform)
-    execute("edgeface_xxs", ModelPreprocessing.prepare("edgeface_xxs",aligned))
+    val padInput={ ModelPreprocessing.prepare("minifas_v2",image,intArrayOf(x,y,w,h)) }
+    execute("minifas_v2",spans?.timed("pre_pad",padInput) ?: padInput())
+    val edgeInput={ ModelPreprocessing.prepare("edgeface_xxs", FaceAlignment.warp(image,transform)) }
+    execute("edgeface_xxs",spans?.timed("pre_edge",edgeInput) ?: edgeInput())
     return DetectedOutput("THREE_MODELS_RAN")
 }

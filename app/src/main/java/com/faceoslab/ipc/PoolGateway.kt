@@ -23,6 +23,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   internal fun camera(context:Context,observer:(Map<String,Any>)->Unit)=PoolGateway(context,1,2,true,true,observer)
  }
  private var referenceOnly=false
+ internal var measured=false
  private val slotBytes=if(rgb) RgbSlot.CAPACITY else 65536
  private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
  private val context=context.applicationContext
@@ -138,7 +139,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
       scheduled.remove(id)?.cancel(false)
       if(camera && name=="RESULT")ledger.frame(id,slot,g)?.let { frame ->
        record(mapOf("state" to "CAMERA_RESULT","request" to id,"camera_session" to frame.cameraSession,
-        "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"summary" to (digest?:"")))
+        "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"generation" to g,"slot" to slot,"summary" to (digest?:"")))
       }
      }
     }
@@ -149,7 +150,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
      ledger.activeWork().filter{it.slot==slot && it.generation==g}.forEach{scheduled.remove(it.id)?.cancel(false)}
      ledger.physicalClosed(slot,g);cleanup(slot);finishClose()
     }
-    "ACCEPTED","RUN_START"->Unit
+    "ACCEPTED","RUN_START","STAGES"->Unit
     else->{ledger.terminal(id,slot,g,"REMOTE_ERROR");close()}
    }
   }}
@@ -157,7 +158,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  fun bind(){synchronized(lock){
   check(connection==null && !closing && !unbound);valid=true
   val c=object:ServiceConnection{
-   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(referenceOnly) RgbSlot.CAMERA_REFERENCE_VERSION else if(camera) RgbSlot.CAMERA_VERSION else if(!rgb) PoolService.VERSION else if(k==2) RgbSlot.TWO_SLOT_VERSION else RgbSlot.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
+   override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(measured && referenceOnly) 9 else if(measured && camera) 8 else if(referenceOnly) RgbSlot.CAMERA_REFERENCE_VERSION else if(camera) RgbSlot.CAMERA_VERSION else if(!rgb) PoolService.VERSION else if(k==2) RgbSlot.TWO_SLOT_VERSION else RgbSlot.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
    override fun onServiceDisconnected(n:ComponentName){synchronized(lock){failConnection("DISCONNECTED")}}
    override fun onBindingDied(n:ComponentName){synchronized(lock){failConnection("BINDING_DIED")}}
    override fun onNullBinding(n:ComponentName){synchronized(lock){failConnection("NULL_BINDING")}}
@@ -174,7 +175,8 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   check(camera && RgbSlot.valid(width,height,data.size))
   val id=ledger.offer(data,width,height,frame)
   if(id!=null)record(mapOf("state" to "CAMERA_OFFER","request" to id,"camera_session" to frame.cameraSession,
-   "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"width" to width,"height" to height))
+   "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"width" to width,"height" to height)+
+    (if(measured && frame.callbackNs!=null) mapOf("callback_ns" to frame.callbackNs,"convert_start" to checkNotNull(frame.convertStart),"convert_end" to checkNotNull(frame.convertEnd)) else emptyMap()))
   wake()
   return id
  }

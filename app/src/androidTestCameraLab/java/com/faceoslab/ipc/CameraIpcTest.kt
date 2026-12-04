@@ -52,6 +52,34 @@ class CameraIpcTest {
     private fun sample(stage:String) {
         android.util.Log.i("FaceOSCameraMem","stage=$stage pid=${Process.myPid()} pss_kib=${Debug.getPss()} fds=${File("/proc/self/fd").list()?.size} threads=${File("/proc/self/task").list()?.size}")
     }
+    @Test fun measuredSyntheticPage() {
+        val dir=File(ctx.filesDir,"m6-"+java.util.UUID.randomUUID())
+        val journal=TrialJournal(dir)
+        val samples=java.util.concurrent.atomic.AtomicInteger()
+        val applied=java.util.concurrent.atomic.AtomicInteger()
+        val closed=java.util.concurrent.CountDownLatch(1)
+        val hook:(Map<String,Any>)->Unit={ row ->
+            val state=row["state"]
+            journal.add(if(state=="MONITOR_SAMPLE") "sample" else "ledger",row)
+            if(state=="MONITOR_SAMPLE" && (row["service_proc"] as Map<*,*>).containsKey("cpu_pct"))samples.incrementAndGet()
+            if(state=="UI_APPLIED")applied.incrementAndGet()
+            if(state=="UNBOUND")closed.countDown()
+        }
+        try {
+            activity().use { page ->
+                page.onActivity { it.startPattern(hook) }
+                waitFor("applied outputs and paired CPU samples"){applied.get()>=8 && samples.get()>=3}
+                page.onActivity {
+                    val text=it.monitorText()
+                    assertTrue(text,text.contains("槽已注册") && text.contains("工作 TID"))
+                    File(dir,"panel.txt").writeText(text)
+                    it.stopDiagnostic("已停止")
+                    assertEquals("会话已停止 · 指标不可用",it.monitorText())
+                }
+                assertTrue(closed.await(10,java.util.concurrent.TimeUnit.SECONDS))
+            }
+        } finally { journal.close();android.util.Log.i("FaceOSM6","sealed="+dir.name) }
+    }
     @Test fun localSynthetic() {
         activity().use {
             val local=RgbProbeEngine(ctx).use { engine -> JSONObject(engine.syntheticCameraSignature(fixture())) }
