@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
 class LiveScreen:ComponentActivity(){
  private val analysis=Executors.newSingleThreadExecutor{r->Thread(r,"faceos-camera")}
  private val inference=Executors.newSingleThreadExecutor{r->Thread(r,"faceos-inference")}
+ private val resetBeforeInference=AtomicBoolean(false)
  private val busy=AtomicBoolean(false);private val ids=AtomicLong();private val alive=AtomicBoolean(true);private val generation=AtomicLong()
  @Volatile private var active=false
  private var cameraUseCase:ImageAnalysis?=null;private var previewUseCase:Preview?=null;private var orientation:android.view.OrientationEventListener?=null
@@ -138,7 +139,7 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val policyTime=SystemClock.elapsedRealtime();val decision=business?.process(rgb,faces,epoch,policyTime,scoreToken!=null){stage->event(id,"M4_$stage")}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");if(resetBeforeInference.getAndSet(false))business?.reset();M3TestHooks.beforeRun?.invoke();val faces=checkNotNull(detector).detect(rgb){stage->event(id,stage)};val policyTime=SystemClock.elapsedRealtime();val decision=business?.process(rgb,faces,epoch,policyTime,scoreToken!=null){stage->event(id,"M4_$stage")}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
@@ -154,8 +155,8 @@ class LiveScreen:ComponentActivity(){
       showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000)
      }
     }
-   }catch(e:Exception){if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
-  }catch(e:Exception){if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"INPUT_ERROR",configVersion=captureConfig));release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
+   }catch(e:Exception){business?.reset();if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
+  }catch(e:Exception){resetBeforeInference.set(true);if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"INPUT_ERROR",configVersion=captureConfig));release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
  }
  private var businessUiSequence=0L
  internal fun updateBusiness(decision:com.faceoslab.identity.BusinessPipeline.Result?,epoch:Long,pipeline:com.faceoslab.identity.BusinessPipeline?){

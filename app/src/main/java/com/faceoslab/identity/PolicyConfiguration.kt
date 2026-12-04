@@ -1,28 +1,16 @@
 package com.faceoslab.identity
-import android.content.Context
 import org.json.JSONObject
 import java.security.MessageDigest
 
-/** Only a separately approved, hash-pinned build asset can enable production decisions. */
+/** Production stays closed. The parser validates candidate artifacts for controlled tests. */
 object PolicyConfiguration {
  const val ALIGNMENT="alignment-similarity-rgb112-v1"
  const val MATCHER="max-template-cosine-l2-512-v1"
  const val PAD="minifas-v2-context2.7-softmax1-window-v1"
  data class Loaded(val policy:DecisionPolicy?,val digest:String,val expiresAtMs:Long,val message:String,val evidenceAgeMs:Long=1500)
- fun load(context:Context):Loaded {
-  val bytes=try{context.assets.open("m4/policy.json").use{it.readBytes()}}catch(_:java.io.IOException){return Loaded(null,"",0,"未标定：缺少正式配置")}
-  return try {
-   val approved=context.assets.open("m4/approved-policy.sha256").bufferedReader().use{it.readText().trim()}
-   val bindings=JSONObject().put("alignment",ALIGNMENT).put("matcher",MATCHER).put("pad",PAD).put("preprocessing","m2-edge-rgb-normalized-pad-bgr-v1").put("detector_postprocess","scrfd640-letterbox-raw-nms-v1")
-   val detector=JSONObject(context.assets.open("m3/spec.json").bufferedReader().use{it.readText()})
-   bindings.put("scrfd_500m_kps_onnx",detector.getString("onnx_sha256")).put("scrfd_500m_kps_weights",detector.getString("weight_sha256"))
-   for(id in listOf("edgeface_xxs","minifas_v2")){
-    val spec=JSONObject(context.assets.open("m4/$id.json").bufferedReader().use{it.readText()})
-    bindings.put(id+"_onnx",spec.getString("onnx_sha256")).put(id+"_weights",spec.getString("weight_sha256"))
-   }
-   parse(bytes,approved,bindings,System.currentTimeMillis())
-  }catch(_:Exception){Loaded(null,"",0,"配置无效或版本不匹配，拒绝放行")}
- }
+ // Release authorization must be granted separately in source review.
+ // The approved offline configuration is never a production asset approval.
+ fun load():Loaded = Loaded(null,"",0,"正式策略未启用（研究采集仍按未标定处理）")
  internal fun parse(bytes:ByteArray,approved:String,expected:JSONObject,now:Long):Loaded {
   val digest=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
   require(approved.matches(Regex("[0-9a-f]{64}")) && approved==digest)
@@ -35,7 +23,7 @@ object PolicyConfiguration {
   val from=json.getLong("valid_from_ms");val until=json.getLong("valid_until_ms");require(from<=now && now<until)
   val c=json.getJSONObject("candidate");val temporal=json.getJSONObject("temporal")
   val identity=IdentityMatching.Policy(c.getDouble("identity_threshold"),c.getDouble("margin"),digest)
-  require(identity.margin>0)
+  require(checkNotNull(identity.margin)>0)
   val pad=PadStability.Policy(c.getDouble("live"),c.getDouble("attack"),temporal.getInt("samples"),temporal.getLong("max_gap_ms"),temporal.getLong("window_ms"),digest)
   return Loaded(DecisionPolicy(identity,pad),digest,until,"已加载批准的标定配置",pad.maxGapMs)
  }

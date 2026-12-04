@@ -6,11 +6,17 @@ import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import org.json.JSONObject
 
 /** One inference worker owns models and temporal state. No frame or embedding is persisted here. */
-class BusinessPipeline private constructor(context:Context, private val repository:IdentityRepository,private val secureEnrollment:Boolean,private val fixture:SyntheticFixture?):java.io.Closeable {
- constructor(context:Context,repository:IdentityRepository=IdentityRepository.get(context),secureEnrollment:Boolean=false):this(context,repository,secureEnrollment,null)
+class BusinessPipeline private constructor(context:Context, private val repository:IdentityRepository,private val secureEnrollment:Boolean,private val fixture:SyntheticFixture?,private val diagnostic:Boolean=false):java.io.Closeable {
+ constructor(context:Context,repository:IdentityRepository=IdentityRepository.get(context)):this(context,repository,false,null)
  /** Debug instrumentation only: real models still run, PAD decision input is explicitly synthetic. */
  internal data class SyntheticFixture(val configuration:PolicyConfiguration.Loaded,val monotonic:()->Long,val wall:()->Long,val padScore:()->Double)
- companion object {internal fun synthetic(context:Context,repository:IdentityRepository,fixture:SyntheticFixture):BusinessPipeline {check(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0);return BusinessPipeline(context,repository,true,fixture)}}
+ companion object {
+  /** Available to the isolated diagnostic APK with an explicit repository only. */
+  internal fun frozenDiagnostic(context:Context,repository:IdentityRepository):BusinessPipeline {
+   check(context.packageName=="com.faceoslab.diagnostic")
+   return BusinessPipeline(context,repository,false,null,true)
+  }
+  internal fun synthetic(context:Context,repository:IdentityRepository,fixture:SyntheticFixture):BusinessPipeline {check(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0);return BusinessPipeline(context,repository,true,fixture)}}
  private fun monotonic()=fixture?.monotonic?.invoke() ?: android.os.SystemClock.elapsedRealtime()
  private fun wall()=fixture?.wall?.invoke() ?: System.currentTimeMillis()
 
@@ -19,20 +25,21 @@ class BusinessPipeline private constructor(context:Context, private val reposito
  private val embedder=Embedder(context)
  private val pad=try{PadClassifier(context)}catch(e:Exception){embedder.close();throw e}
  // Until calibration has independent evidence, scores cannot assert identity or liveness.
- private val configuration=fixture?.configuration ?: PolicyConfiguration.load(context)
+ private val configuration=fixture?.configuration ?: PolicyConfiguration.load()
  private val secureGate=SecureEnrollmentGate{monotonic()}
  private var secureKey:SecureEnrollmentGate.Key?=null
- private val decisionPolicy=configuration.policy?:DecisionPolicy()
+ private val decisionPolicy=if(diagnostic) FrozenDiagnosticPolicy.create() else configuration.policy?:DecisionPolicy()
  private val candidateAliases=java.util.concurrent.ConcurrentHashMap<String,String>()
- fun policyVersion()=configuration.digest.ifBlank{"unconfigured"}
+ fun policyVersion()=if(diagnostic) FrozenDiagnosticPolicy.CONFIG_SHA else configuration.digest.ifBlank{"unconfigured"}
  fun privateCandidateMap():Map<String,String> = candidateAliases.entries.associate{it.value to it.key}
+ private val resultGeneration=java.util.concurrent.atomic.AtomicLong()
  private var session=-1L
  private var lastBox:FloatArray?=null
  private var target=0L
  private var lastTime=-1L
- data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE,val scores:ScoreCapture.Sample?=null)
+ data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE,val scores:ScoreCapture.Sample?=null,val generation:Long=0)
  fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,collectScores:Boolean=false,event:(String)->Unit):Result = try {
-  processFrame(image,faces,epoch,timeMs,event,collectScores)
+  processFrame(image,faces,epoch,timeMs,event,collectScores).copy(generation=resultGeneration.get())
  }catch(e:Exception){reset();throw e}
  private fun processFrame(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,event:(String)->Unit,collectScores:Boolean):Result {
   val startedMs=monotonic()
@@ -41,7 +48,7 @@ class BusinessPipeline private constructor(context:Context, private val reposito
   lastTime=timeMs
   if(faces.size!=1){reset();return Result(if(faces.isEmpty())"无人脸" else "多人：等待唯一目标，身份与活体结果已失效",-1)}
   val face=faces.single();val box=face.box
-  if(lastBox?.let{overlap(it,box)<.5f}!=false){target++;decisionPolicy.clear();enrollment.invalidate()}
+  if(lastBox?.let{overlap(it,box)<.5f}!=false){target++;resultGeneration.incrementAndGet();decisionPolicy.clear();enrollment.invalidate()}
   lastBox=box.copyOf()
   val left=box[0].toInt().coerceIn(0,image.width-1);val top=box[1].toInt().coerceIn(0,image.height-1)
   val right=box[2].toInt().coerceIn(0,image.width-1);val bottom=box[3].toInt().coerceIn(0,image.height-1)
@@ -54,6 +61,10 @@ class BusinessPipeline private constructor(context:Context, private val reposito
    val snapshot=repository.snapshot(contract)
    try{
     val decision=decisionPolicy.evaluate(PadStability.Key(epoch,target,snapshot.version,0),timeMs,score,feature,snapshot.entries.map{IdentityMatching.Candidate(it.id,it.templates)})
+    if(diagnostic){
+     return Result("仅诊断 · ${decision.status.name}",snapshot.version,enrollmentToken=captureToken,
+      validUntilMs=startedMs+configuration.evidenceAgeMs)
+    }
     val expired=configuration.policy!=null && !EvidenceClock.configValid(wall(),configuration.expiresAtMs)
     if(expired)decisionPolicy.clear()
     val text=if(expired)"标定配置已过期，拒绝放行" else when(decision.status){
@@ -85,12 +96,13 @@ class BusinessPipeline private constructor(context:Context, private val reposito
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
- fun isCurrent(result:Result)=monotonic()<result.validUntilMs && (configuration.policy==null || EvidenceClock.configValid(wall(),configuration.expiresAtMs)) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
+ fun isCurrent(result:Result)=result.generation==resultGeneration.get() && monotonic()<result.validUntilMs && (configuration.policy==null || EvidenceClock.configValid(wall(),configuration.expiresAtMs)) && (result.templateVersion<0 || (repository.isCurrent(result.templateVersion) && enrollment.current(result.enrollmentToken)))
  fun isCurrent(review:Review)=repository.isCurrent(review.version) && enrollment.current(review.token) && (!secureEnrollment || (configuration.policy!=null && EvidenceClock.configValid(wall(),configuration.expiresAtMs) && secureKey?.let{secureGate.current(it)}==true))
  private fun overlap(a:FloatArray,b:FloatArray):Float {val w=(minOf(a[2],b[2])-maxOf(a[0],b[0])).coerceAtLeast(0f);val h=(minOf(a[3],b[3])-maxOf(a[1],b[1])).coerceAtLeast(0f);val inter=w*h;return inter/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter).coerceAtLeast(1f)}
- fun reset(){secureGate.clear();secureKey=null;enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
+ fun reset(){resultGeneration.incrementAndGet();secureGate.clear();secureKey=null;enrollment.invalidate();lastBox=null;lastTime=-1;decisionPolicy.clear()}
  data class Review(val token:Long,val version:Long,val nearestId:String?,val nearestName:String?,val score:Double?)
  fun review(token:Long):Review {
+  check(!diagnostic){"诊断模式不支持注册"}
   val candidate=checkNotNull(enrollment.ready(token)){"采样已失效，请重试"}
   try{val snapshot=repository.snapshot(contract);try{
    check(snapshot.version==candidate.first.version){"模板库已变化，请重新采样"}
@@ -100,6 +112,7 @@ class BusinessPipeline private constructor(context:Context, private val reposito
  }
  fun requestSecureSave(review:Review){check(secureEnrollment && isCurrent(review));secureGate.request(checkNotNull(secureKey));decisionPolicy.clear()}
  fun save(review:Review,nickname:String,replace:Boolean){
+  check(!diagnostic){"诊断模式不支持保存"}
   if(secureEnrollment){check(isCurrent(review));secureGate.commit(checkNotNull(secureKey)){persist(review,nickname,replace)}}else persist(review,nickname,replace)
  }
  private fun persist(review:Review,nickname:String,replace:Boolean){

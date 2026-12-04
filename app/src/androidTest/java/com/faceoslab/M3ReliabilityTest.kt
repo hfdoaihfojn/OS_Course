@@ -21,7 +21,9 @@ class M3ReliabilityTest {
   val keyguard=inst.targetContext.getSystemService(android.app.KeyguardManager::class.java)
   assertTrue("Device must be awake and unlocked",power.isInteractive && !keyguard.isKeyguardLocked)
   // Foreground setup is explicit; it does not establish cold/background launch reliability.
-  android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("am start -W -n com.faceoslab/.MainActivity")).use{it.readBytes()}
+  val packageName=inst.targetContext.packageName
+  val launcher=checkNotNull(inst.targetContext.packageManager.getLaunchIntentForPackage(packageName)?.component)
+  android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("am start -W -n ${launcher.flattenToString()}")).use{it.readBytes()}
   M3TestHooks.suppressCamera=true;M3TestHooks.event={session,id,name->sessions.getOrPut(session){CopyOnWriteArrayList()}.add(id to name);onEvent?.invoke(session,id,name)}
   scenario=androidx.test.core.app.ActivityScenario.launch(Intent(inst.targetContext,LiveScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
   lateinit var activity:LiveScreen

@@ -27,6 +27,9 @@ android {
     if (providers.gradleProperty("cameraLabTest").isPresent) testBuildType = "cameraLab"
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(".local/m2/android-assets"))
     sourceSets.getByName("main").assets.srcDir(rootProject.file(".local/m3/assets"))
+    sourceSets.getByName("test").resources.srcDir("src/policyParity/resources")
+    sourceSets.getByName("androidTest").assets.srcDir("src/policyParity/resources")
+    for (suite in listOf("test","androidTest")) sourceSets.getByName(suite).java.srcDir("src/policyParity/java")
     buildFeatures { compose = true; aidl = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
