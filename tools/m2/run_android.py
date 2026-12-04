@@ -48,6 +48,8 @@ def main():
  print('Running actual model inference and lifecycle tests...',flush=True)
  result=adb('shell','am','instrument','-w','-r','-e','class','com.faceoslab.FixedInputModelTest',package_id+'.test/androidx.test.runner.AndroidJUnitRunner',timeout=300)
  (out/'instrumentation.txt').write_bytes(result);print(result.decode('utf-8',errors='replace'),flush=True)
+ if b'Process crashed' in result:
+  raise RuntimeError('instrumentation process crashed; no completed report for this invocation')
  payload=adb('exec-out','run-as',package_id,'tar','-cf','-','files/m2-results')
  with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
   for member in archive.getmembers():
