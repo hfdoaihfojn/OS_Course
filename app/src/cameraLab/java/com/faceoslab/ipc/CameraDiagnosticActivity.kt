@@ -84,7 +84,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
 
     internal fun startPattern(observe:(Map<String,Any>)->Unit={}) {
         if(pool!=null)return
-        val bytes=assets.open("m6/pattern.rgb.gz").use{java.util.zip.GZIPInputStream(it).use { stream->stream.readBytes() }}
+        val bytes=assets.open("m6/pattern.rgb").use { it.readBytes() }
         startDiagnostic(com.faceoslab.core.inference.ModelPreprocessing.Rgb(320,240,bytes),syntheticOnly=true,observe=observe)
     }
     internal fun monitorText()=monitorView.text.toString()
