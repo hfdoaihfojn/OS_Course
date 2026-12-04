@@ -24,7 +24,9 @@ def main():
         parser.add_argument(arg)
     parser.add_argument("--combined-wall-ready", action="store_true",
                         help="operator confirmed unmanned wall; run camera producer with synthetic consumer")
+    parser.add_argument("--sustained45",action="store_true",help="45-second combined profile with continuous log capture")
     a = parser.parse_args()
+    if a.sustained45 and not a.combined_wall_ready:parser.error("combined wall confirmation required")
     out = Path(a.output)
     out.mkdir(parents=True, exist_ok=False)
     base = [a.adb, "-s", a.serial]
@@ -104,9 +106,14 @@ def main():
         record("combined-foreground.txt",*launch)
     case="combinedWallAndPattern" if a.combined_wall_ready else "sustainedSingleWorker"
     extra=["-e","wallReady","yes"] if a.combined_wall_ready else []
+    if a.sustained45:extra+=["-e","combinedProfile","sustained45"]
     cmd=base+["shell","am","instrument","-w","-e","class",method+case,*extra,RUNNER]
     (out/"instrument-command.json").write_text(json.dumps(cmd[3:]))
     with (out/"instrument.txt").open("wb") as f:
+        logger=None
+        if a.sustained45:
+            stream=(out/"events.txt").open("wb")
+            logger=subprocess.Popen(base+["logcat","-T",t,"-v","threadtime","-s","FaceOSCameraIPC:I","FaceOSCameraMem:I","FaceOSRgb:I"],stdout=stream,stderr=subprocess.STDOUT)
         proc=subprocess.Popen(cmd,stdout=f,stderr=subprocess.STDOUT)
         start=time.monotonic()
         try:
@@ -120,7 +127,9 @@ def main():
                 invoke("shell","am","force-stop",PKG);proc.wait(timeout=15)
             record("stages.txt","logcat","-d","-T",t,"-v","epoch","-s","FaceOSRgb:I")
             if a.combined_wall_ready:
-                record("events.txt","logcat","-d","-T",t,"-v","threadtime","-s","FaceOSCameraIPC:I","FaceOSCameraMem:I","FaceOSRgb:I")
+                if logger:
+                    logger.terminate();logger.wait(timeout=10);stream.close()
+                else:record("events.txt","logcat","-d","-T",t,"-v","threadtime","-s","FaceOSCameraIPC:I","FaceOSCameraMem:I","FaceOSRgb:I")
                 (out/"instrument-exit.txt").write_text(str(proc.returncode))
             for name in sorted(inventory()-old_files):
                 if re.fullmatch(r"sustained-[0-9a-f-]{36}\.jsonl",name):

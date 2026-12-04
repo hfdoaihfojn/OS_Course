@@ -154,9 +154,12 @@ class CameraIpcTest {
             foreground.onActivity { it.startDiagnostic(image){e -> events.add(e)};gateway=checkNotNull(it.activeGateway()) }
             var high=0
             var completed=0
-            val end=SystemClock.elapsedRealtime()+30000
+            val extended=InstrumentationRegistry.getArguments().getString("combinedProfile")=="sustained45"
+            var firstSample:Long?=null
+            val power=ctx.getSystemService(android.os.PowerManager::class.java)
+            val end=SystemClock.elapsedRealtime()+if(extended)60000 else 30000
             try {
-                while(completed<12) {
+                while(if(extended) firstSample==null || SystemClock.elapsedRealtime()-firstSample<45000 else completed<12) {
                     check(SystemClock.elapsedRealtime()<end){"combined deadline"}
                     val e=events.poll(250,java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
                     val state=e["state"]
@@ -170,18 +173,21 @@ class CameraIpcTest {
                     val fd=inst.uiAutomation.executeShellCommand("run-as com.faceoslab.diagnostic cat /proc/$pid/smaps_rollup")
                     val raw=android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { it.readText() }
                     val pss=raw.lineSequence().first { it.startsWith("Pss:") }.substringAfter(":").trim().substringBefore(" ").toLong()
+                    if(firstSample==null)firstSample=start
                     val mainPss=Debug.getPss()
                     val memory=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
                     completed++
-                    android.util.Log.i("FaceOSCameraMem","stage=combined count=$completed request=${e["request"]} pid=$pid svc_pss=$pss main_pss=$mainPss begin_ms=$start end_ms=${SystemClock.elapsedRealtime()} available_bytes=${memory.availMem} low=${memory.lowMemory}")
+                    android.util.Log.i("FaceOSCameraMem","stage=combined count=$completed request=${e["request"]} pid=$pid svc_pss=$pss main_pss=$mainPss begin_ms=$start end_ms=${SystemClock.elapsedRealtime()} available_bytes=${memory.availMem} low=${memory.lowMemory} thermal=${power.currentThermalStatus}")
                     high=if(pss>365762) high+1 else 0
                     check(!memory.lowMemory && high<2){"combined resource stop"}
+                    if(extended)check(power.currentThermalStatus<android.os.PowerManager.THERMAL_STATUS_SEVERE){"severe thermal status"}
                     if(completed==1)sample("main_consuming")
                 }
             } finally {
                 foreground.onActivity{it.stopDiagnostic("组合诊断结束")}
                 waitFor("physical shutdown"){gateway.workersShutdown() && gateway.localDescriptors()==0}
                 sample("main_closed")
+                if(extended){Thread.sleep(3000);sample("main_closed_3s")}
             }
             assertEquals(1,gateway.snapshot().physicalFree)
             assertEquals(1,gateway.snapshot().logicalFree)

@@ -47,7 +47,14 @@ def audit(folder):
     high=[n for n,s in enumerate(samples,1) if int(s["svc_pss"])>365762]
     stopped=any(i+1 in high for i in high) or any(s["low"]=="true" for s in samples)
     passed="OK (1 test)" in (folder/"instrument.txt").read_text()
-    if passed:require(len(samples)==12 and not stopped,"violated frozen limits")
+    extended="sustained45" in json.loads((folder/"instrument-command.json").read_bytes())
+    elapsed_ms=int(samples[-1]["end_ms"])-int(samples[0]["begin_ms"])
+    if passed:
+        if extended:
+            require(elapsed_ms>=45000 and len(samples)>12,"sustained duration")
+            require(all(int(row["thermal"])<3 for row in samples),"severe thermal status")
+        else:require(len(samples)==12,"short sample count")
+        require(not stopped,"violated frozen limits")
     external=[]
     raw=(folder/"samples.txt").read_text()
     for begin,body,end in re.findall(r"BEGIN (\d+)(.*?)END (\d+)",raw,re.S):
@@ -61,7 +68,7 @@ def audit(folder):
     workers={re.search(r"remote_tid=(\d+)",l)[1] for l in lines if "{state=REMOTE_RUN_START," in l}
     require(len(workers)==1,"multiple model workers")
     maximum=max(range(len(samples)),key=lambda i:pairs[i][0])
-    return dict(camera=result,worker_count=len(workers),maximum_internal_pair=samples[maximum],
+    return dict(duration_ms=elapsed_ms,camera=result,worker_count=len(workers),maximum_internal_pair=samples[maximum],
                 max_external_pair_kib_ms_main_service=max(external),external_samples=len(external),
                 lowest_sampled_memavailable_kib=min(map(int,re.findall(r"MemAvailable:\s*(\d+)",raw))),
                 max_service_sample_kib=max(int(s["svc_pss"]) for s in samples),proxies=len(proxies),dropped=sum("state=DROPPED_QUEUED," in l for l in lines),
