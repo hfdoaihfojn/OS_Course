@@ -45,7 +45,7 @@ def extract(trace_path,trial):
         name=f'M6/{start["session"]}/{rid}/{start["generation"]}/pre_scrfd'
         marks=[ts for ts,_,v in events if v.pid==tid and v.HasField("print") and v.print.buf.strip().endswith("|"+name)]
         span=json.loads(p["REMOTE_STAGES"]["digest"])["pre_scrfd"]
-        if len(marks)!=1 or not 0<=span[0]-marks[0]<=5_000_000:continue
+        if marks and (len(marks)!=1 or not 0<=span[0]-marks[0]<=5_000_000):continue
         slices=[];wakes=[];opened=None;send={};received={}
         for ts,cpu,v in events:
             typ=v.WhichOneof("event")
@@ -63,11 +63,15 @@ def extract(trace_path,trial):
             elif typ=="binder_transaction_received" and v.pid==p["REMOTE_ACCEPTED"]["remote_tid"]:
                 received[v.binder_transaction_received.debug_id]=ts
         if not slices or slices[0][0]>lo or slices[-1][1]<hi:continue
+        binder=[[i,t,received[i]] for i,t in send.items() if i in received and t<=received[i]<=p["REMOTE_ACCEPTED"]["remote_ns"]]
+        if len(binder)!=1:continue
         evidence=dict(trace_sha256=hashlib.sha256(raw).hexdigest(),session=start["session"],request=rid,generation=start["generation"],
                       main_pid=start["pid"],service_pid=start["remote_pid"],worker_tid=tid,worker_ns=[lo,hi],
                       queue_ns=[p["QUEUED"]["ns"],p["DISPATCH"]["ns"]],ui_ns=p["UI_APPLIED"]["ns"],
-                      marker=name,marker_ns=marks[0],pre_scrfd_ns=span,worker_slices=slices,wakes=wakes,
-                      binder=[[i,t,received[i]] for i,t in send.items() if i in received and t<=received[i]<=p["REMOTE_ACCEPTED"]["remote_ns"]])
+                      clock_anchor="BOOTTIME; unique Binder transaction ID between sent and accepted on matched endpoint TIDs",
+                      sent_ns=p["SENT"]["sent_ns"],accepted_ns=p["REMOTE_ACCEPTED"]["remote_ns"],sender_tid=p["SENT"]["tid"],receiver_tid=p["REMOTE_ACCEPTED"]["remote_tid"],
+                      marker=name if marks else None,marker_ns=marks[0] if marks else None,pre_scrfd_ns=span,worker_slices=slices,wakes=wakes,
+                      binder=binder)
         evidence["summary"]=summarize(evidence)
         return evidence
     raise ValueError("no fully covered request with matching worker marker and clock")

@@ -76,11 +76,21 @@ def analyze(d):
     require(bool(cohort),"empty displayed cohort for synthetic test")
     remote=next(r["remote_pid"] for r in events if r["state"]=="REMOTE_READY")
     valid=[]
+    previous={}
     for r in samples:
         require(r["kind"]=="sample" and r["logical_free"]+r["running"]==1 and r["physical_free"]+r["physical"]==1 and 0<=r["queued"]<=2,"snapshot conservation")
         a,b=r["main_proc"],r["service_proc"]
-        if not b:continue
-        require(a["pid"]==events[0]["pid"] and b["pid"]==remote,"resource PID")
+        require(a["pid"]==events[0]["pid"] and (not b or b["pid"]==remote),"resource PID")
+        for proc in (a,b):
+            if "ticks" not in proc:continue
+            pid=proc["pid"]
+            old=previous.get(pid)
+            if old is not None and old["start_ticks"]==proc["start_ticks"]:
+                dt=proc["cpu_ns"]-old["cpu_ns"]
+                require(proc["hz"]==old["hz"] and proc["hz"]>0 and dt>0,"CPU interval")
+                pct=(proc["ticks"]-old["ticks"])*1e11/(dt*proc["hz"])
+                require(pct>=0 and abs(pct-proc["cpu_pct"])<1e-6,"CPU ticks/percentage")
+            previous[pid]=proc
         if all("cpu_pct" in x for x in (a,b)):valid.append(r)
     require(len(valid)>=3,"paired CPU")
     return dict(session=events[0]["session"],window=metrics,ui_fps=len(cohort)*1e9/(end-start),

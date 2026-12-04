@@ -80,6 +80,27 @@ class CameraIpcTest {
             }
         } finally { journal.close();android.util.Log.i("FaceOSM6","sealed="+dir.name) }
     }
+    @Test fun monitorRejectsOldSessionAndDisconnect() {
+        val monitor=DiagnosticMonitor("current")
+        val ledger=RequestLedger(1,2)
+        fun event(state:String,source:String="current")=mapOf<String,Any>(
+            "state" to state,"ns" to SystemClock.elapsedRealtimeNanos(),"session" to source,"remote_pid" to 321)
+        monitor.event(event("REMOTE_READY","old"))
+        assertNull(monitor.service)
+        monitor.event(event("REMOTE_READY"))
+        assertEquals(321,monitor.service)
+        ledger.offer(byteArrayOf(1))
+        assertTrue(monitor.text(ledger.snapshot(),"不可用","不可用").contains("队列 1/2"))
+        val work=checkNotNull(ledger.take())
+        val active=monitor.text(ledger.snapshot(),"不可用","不可用")
+        assertTrue(active,active.contains("队列 0/2") && active.contains("逻辑/物理许可 0/0"))
+        monitor.event(event("DISCONNECTED"))
+        monitor.event(event("REMOTE_READY"))
+        assertNull(monitor.service)
+        assertEquals("会话已停止 · 指标不可用",monitor.text(ledger.snapshot(),"不可用","不可用"))
+        ledger.released(work.id,work.slot,work.generation)
+    }
+
     @Test fun localSynthetic() {
         activity().use {
             val local=RgbProbeEngine(ctx).use { engine -> JSONObject(engine.syntheticCameraSignature(fixture())) }
