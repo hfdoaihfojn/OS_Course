@@ -31,6 +31,10 @@ class M3ReliabilityTest {
   scenario.onActivity{activity=it;selected=it.sessionForTest();it.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
   return activity
  }
+ private fun witness(a:LiveScreen, label:String) {
+  check(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())
+  android.util.Log.i("FaceOSLifeCheck","t="+android.os.SystemClock.elapsedRealtime()+" label="+label+" tid="+android.os.Process.myTid()+" lifecycle="+a.lifecycle.currentState+" focus="+a.hasWindowFocus()+" epoch="+a.epochForTest()+" session="+a.sessionForTest()+" modelReady="+events.any{it.second=="MODEL_READY"}+" last="+events.lastOrNull()+" faces="+a.faceCountForTest()+" text="+a.diagnostics().third)
+ }
  private fun finish(a:LiveScreen){scenario.close();await{events.any{it.second=="MODEL_CLOSED"}};M3TestHooks.reset()}
  @Test fun staleEpochCannotPublishCapturedModelResult(){
   val entered=CountDownLatch(1);val release=CountDownLatch(1);val a=launch()
@@ -131,17 +135,40 @@ class M3ReliabilityTest {
  }
  @Test fun uiApplyFailureContainedAndBusyReleased(){M3TestHooks.beforeApply={throw IllegalArgumentException("injected transform")};checkFrameFailure("FAILED_APPLY")}
  @Test fun rejectedExecutorAndCloseFallback(){checkFrameFailure("FAILED_CONVERT_OR_SUBMIT",true)}
+ @Test fun resumedBeforeReadyAndQueuedDisplayAreDistinct() {
+  val entered=CountDownLatch(1)
+  val release=CountDownLatch(1)
+  M3TestHooks.beforeModel={entered.countDown();check(release.await(20,TimeUnit.SECONDS))}
+  val a=launch()
+  try {
+   assertTrue(entered.await(10,TimeUnit.SECONDS))
+   inst.runOnMainSync {
+    witness(a,"resumed-before-ready")
+    assertEquals(androidx.lifecycle.Lifecycle.State.RESUMED,a.lifecycle.currentState)
+    assertFalse(events.any{it.second=="MODEL_READY"})
+   }
+   release.countDown()
+   await{events.any{it.second=="MODEL_READY"}}
+   inst.runOnMainSync {
+    a.applyForTest(701,a.epochForTest())
+    witness(a,"ready-before-queued-display")
+    assertFalse(events.any{it==(701L to "APPLIED")})
+   }
+   await{events.any{it==(701L to "APPLIED")}}
+   inst.runOnMainSync {witness(a,"applied");assertEquals(1,a.faceCountForTest())}
+  } finally {release.countDown();finish(a)}
+ }
  @Test fun stopStartInvalidatesTextAndRejectsOldGeneration(){
   val a=launch()
   try{await{events.any{it.second=="MODEL_READY"}};var old=0L
-   inst.runOnMainSync{old=a.epochForTest();a.applyForTest(101,old)};inst.waitForIdleSync()
-   inst.runOnMainSync{assertEquals(1,a.faceCountForTest());assertTrue(a.diagnostics().third.contains("帧 101"))}
+   inst.runOnMainSync{witness(a,"submit");old=a.epochForTest();a.applyForTest(101,old)};inst.waitForIdleSync()
+   inst.runOnMainSync{witness(a,"before-stop");assertEquals(1,a.faceCountForTest());assertTrue(a.diagnostics().third.contains("帧 101"))}
    scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-   inst.runOnMainSync{assertEquals(0,a.faceCountForTest());assertFalse(a.diagnostics().third.contains("帧"));assertFalse(a.diagnostics().third.contains("人"))}
+   inst.runOnMainSync{witness(a,"after-stop");assertEquals(0,a.faceCountForTest());assertFalse(a.diagnostics().third.contains("帧"));assertFalse(a.diagnostics().third.contains("人"))}
    scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-   inst.runOnMainSync{assertEquals("等待新的检测结果",a.diagnostics().third);a.applyForTest(102,old)};inst.waitForIdleSync()
-   inst.runOnMainSync{assertEquals(0,a.faceCountForTest());assertEquals("等待新的检测结果",a.diagnostics().third);a.applyForTest(103,a.epochForTest())};inst.waitForIdleSync()
-   inst.runOnMainSync{assertEquals(1,a.faceCountForTest());assertTrue(a.diagnostics().third.contains("帧 103"))}
+   inst.runOnMainSync{witness(a,"resumed");assertEquals("等待新的检测结果",a.diagnostics().third);a.applyForTest(102,old)};inst.waitForIdleSync()
+   inst.runOnMainSync{witness(a,"old-result");assertEquals(0,a.faceCountForTest());assertEquals("等待新的检测结果",a.diagnostics().third);a.applyForTest(103,a.epochForTest())};inst.waitForIdleSync()
+   inst.runOnMainSync{witness(a,"new-result");assertEquals(1,a.faceCountForTest());assertTrue(a.diagnostics().third.contains("帧 103"))}
    assertTrue(events.any{it.first==102L && it.second=="CANCELLED_BEFORE_APPLY"});assertFalse(events.any{it.first==102L && it.second=="APPLIED"})
   }finally{finish(a)}
  }
@@ -207,10 +234,10 @@ class M3ReliabilityTest {
  @Test fun businessEvidenceExpiresWithoutNewFrameAndOldTimerCannotClearNewResult(){
   val a=launch();val context=inst.targetContext;val name="expiry-${java.util.UUID.randomUUID()}.db"
   try{await{events.any{it.second=="MODEL_READY"}};com.faceoslab.identity.IdentityRepository.isolated(context,name).use{r->com.faceoslab.identity.BusinessPipeline(context,r).use{p->
-   inst.runOnMainSync{a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("synthetic-current",-1,validUntilMs=android.os.SystemClock.elapsedRealtime()+80),a.epochForTest(),p);assertEquals("synthetic-current",a.businessStateForTest().first)}
-   await{a.businessStateForTest().first==null};inst.runOnMainSync{assertTrue(a.diagnostics().third.contains("过期"))}
+   inst.runOnMainSync{witness(a,"expiry-submit");a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("synthetic-current",-1,validUntilMs=android.os.SystemClock.elapsedRealtime()+80),a.epochForTest(),p);assertEquals("synthetic-current",a.businessStateForTest().first)}
+   var cleared=false;await{inst.runOnMainSync{cleared=a.businessStateForTest().first==null};cleared};inst.runOnMainSync{witness(a,"expiry-cleared");assertTrue(a.diagnostics().third.contains("过期"))}
    inst.runOnMainSync{a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("old",-1,validUntilMs=android.os.SystemClock.elapsedRealtime()+80),a.epochForTest(),p);a.updateBusiness(com.faceoslab.identity.BusinessPipeline.Result("new",-1),a.epochForTest(),p)}
-   Thread.sleep(150);inst.waitForIdleSync();inst.runOnMainSync{assertEquals("new",a.businessStateForTest().first)}
+   Thread.sleep(150);inst.waitForIdleSync();inst.runOnMainSync{witness(a,"replacement-survives");assertEquals("new",a.businessStateForTest().first)}
   }}}finally{finish(a);context.deleteDatabase(name);java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry("faceos-test-$name")}}
  }
 }

@@ -95,6 +95,52 @@ class CameraIpcTest {
         }
     }
 
+    @Test fun sustainedSingleWorker() {
+        val image = fixture()
+        val reference = JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText())
+        val events = CopyOnWriteArrayList<Map<String,Any>>()
+        val trace = File(ctx.filesDir,"sustained-" + java.util.UUID.randomUUID() + ".jsonl")
+        val manager = ctx.getSystemService(android.app.ActivityManager::class.java)
+        var servicePid: Int? = null
+        var aboveLimit = 0
+        activity().use {
+            val gateway = PoolGateway.syntheticCameraReference(ctx,events::add)
+            gateway.timeoutMs = 15000
+            try {
+                gateway.bind()
+                waitFor("registered") { gateway.isReady() }
+                for (frame in 1L..24L) {
+                    val id = checkNotNull(gateway.offerCamera(image.bytes,320,240,RequestLedger.Frame("sustained",1,frame,frame)))
+                    waitFor("release $id") { events.any { it["state"]=="PHYSICAL_RELEASED" && it["request"]==id } }
+                    val result = events.single { it["state"]=="REMOTE_RESULT" && it["request"]==id }
+                    val pid = (result["remote_pid"] as Number).toInt()
+                    assertNotEquals(Process.myPid(),pid)
+                    if (servicePid==null) servicePid=pid else assertEquals(servicePid,pid)
+                    val got = JSONObject(result["digest"] as String)
+                    assertEquals(reference.keys().asSequence().toSet(),got.keys().asSequence().toSet())
+                    reference.keys().forEach { assertEquals(it,reference.getString(it),got.getString(it)) }
+                    val start = SystemClock.elapsedRealtime()
+                    val command = "run-as com.faceoslab.diagnostic cat /proc/$pid/smaps_rollup"
+                    val fd = inst.uiAutomation.executeShellCommand(command)
+                    val raw = android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { it.readText() }
+                    val pss = checkNotNull(Regex("(?m)^Pss:\\s+(\\d+)").find(raw)) { "missing service PSS" }.groupValues[1].toLong()
+                    val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                    trace.appendText(JSONObject().put("frame",frame).put("request",id).put("pid",pid)
+                        .put("sample_start_ms",start).put("pss_kib",pss).put("main_pss_kib",Debug.getPss())
+                        .put("sample_end_ms",SystemClock.elapsedRealtime()).put("low_memory",memory.lowMemory).toString()+"\n")
+                    aboveLimit = if (pss>365762L) aboveLimit+1 else 0
+                    assertFalse("system low memory",memory.lowMemory)
+                    assertTrue("two successive over-budget service samples",aboveLimit<2)
+                    assertEquals(1,gateway.snapshot().physicalFree)
+                    assertEquals(1,gateway.snapshot().logicalFree)
+                }
+            } finally {
+                gateway.close()
+                waitFor("physical shutdown") { gateway.workersShutdown() && gateway.localDescriptors()==0 }
+            }
+        }
+    }
+
     @Test fun emptySceneLifecycle() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("wallReady")=="yes")
         activity().use { scenario ->
