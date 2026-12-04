@@ -1,4 +1,5 @@
 package com.faceoslab
+import com.faceoslab.identity.*
 import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import com.faceoslab.camera.LiveScreen
@@ -63,6 +64,43 @@ class M3ReliabilityTest {
   finally{release.countDown();finish(a)}
  }
  @Test fun runFailureReleasesFrameAndBusy(){M3TestHooks.beforeRun={throw IllegalStateException("injected")};checkFrameFailure("FAILED_RUN")}
+ @Test fun uiFailureInvalidatesActualPipelineHistory() {
+  val page = launch()
+  val ctx = inst.targetContext
+  val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+  val name = "history-" + java.util.UUID.randomUUID() + ".db"
+  val image = com.faceoslab.core.inference.ModelPreprocessing.Rgb(160,128,ByteArray(160*128*3){(it%251).toByte()})
+  val face = com.faceoslab.camera.ScrfdDetector.Face(.9f,floatArrayOf(20f,25f,100f,110f),FaceAlignment.reference().map{it.toFloat()}.toFloatArray())
+  try {
+   await {events.any {it.second=="MODEL_READY"}}
+   worker.submit {
+    var now = 0L
+    val config = PolicyConfiguration.Loaded(FrozenDiagnosticPolicy.create(),FrozenDiagnosticPolicy.CONFIG_SHA,100000,"synthetic",1500)
+    val fixture = BusinessPipeline.SyntheticFixture(config,{now},{100L},{.99})
+    IdentityRepository.isolated(ctx,name).use { repo ->
+     BusinessPipeline.synthetic(ctx,repo,fixture).use { pipeline ->
+      fun frame():BusinessPipeline.Result {
+       now += 100
+       page.beforeInferenceFrame(pipeline::reset)
+       return pipeline.process(image,listOf(face),1,now){}
+      }
+      val before = listOf(frame(),frame(),frame())
+      assertEquals(listOf("活体证据不足，暂不判定身份","活体证据不足，暂不判定身份","未知身份"),before.map{it.text})
+      M3TestHooks.beforeApply={throw IllegalStateException("synthetic presentation fault")}
+      inst.runOnMainSync {page.applyForTest(301,page.epochForTest())}
+      await {events.any{it==(301L to "FAILED_APPLY_IllegalStateException")}}
+      val after = listOf(frame(),frame(),frame())
+      assertEquals(before.map{it.text},after.map{it.text})
+      assertFalse(pipeline.isCurrent(before.last()))
+      assertTrue(repo.summaries().isEmpty())
+     }
+    }
+   }.get(30,TimeUnit.SECONDS)
+  } finally {
+   worker.shutdown();finish(page);ctx.deleteDatabase(name)
+   java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null);deleteEntry("faceos-test-$name")}
+  }
+ }
  @Test fun uiFailureBreaksFrozenPadHistoryBeforeNextInference() {
   val page=launch()
   val worker=java.util.concurrent.Executors.newSingleThreadExecutor()
