@@ -5,8 +5,8 @@ from pathlib import Path
 from perfetto.protos.perfetto.trace.perfetto_trace_pb2 import Trace
 from request_trace import extract
 
-def export(raw,trial,output):
-    evidence=extract(raw,trial)
+def export(raw,trial,output,formal=False):
+    evidence=extract(raw,trial,formal)
     tid=evidence["worker_tid"]
     lo,hi=evidence["worker_ns"]
     lower=min(evidence["worker_slices"][0][0],evidence["sent_ns"])
@@ -45,7 +45,7 @@ def export(raw,trial,output):
             ev.pid=v.pid if v.pid in (tid,evidence["sender_tid"],evidence["receiver_tid"]) else 0
             for key,value in fields.items():setattr(getattr(ev,kind),key,value)
     with output.open("xb") as f:f.write(safe.SerializeToString())
-    replay=extract(output,trial)
+    replay=extract(output,trial,formal)
     if any(v!=replay[k] for k,v in evidence.items() if k!="trace_sha256"):
         raise ValueError("sanitized request differs")
     return dict(original_sha=evidence["trace_sha256"],public_sha=replay["trace_sha256"],request=evidence["request"])
@@ -53,5 +53,6 @@ def export(raw,trial,output):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     for name in ("raw","trial","output"):p.add_argument(name,type=Path)
+    p.add_argument("--formal",action="store_true")
     a=p.parse_args()
-    print(json.dumps(export(a.raw,a.trial,a.output),indent=2))
+    print(json.dumps(export(a.raw,a.trial,a.output,a.formal),indent=2))

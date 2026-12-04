@@ -31,7 +31,7 @@ def stages(phases):
         prev=b
     return data
 
-def analyze(d):
+def analyze(d,formal=False):
     seal=json.loads((d/"seal.json").read_bytes())
     for name in ("events.jsonl","samples.jsonl"):
         require(hashlib.sha256((d/name).read_bytes()).hexdigest()==seal["sha256"][name],"seal")
@@ -39,6 +39,8 @@ def analyze(d):
     samples=rows(d/"samples.jsonl")
     require(sorted(r["record_seq"] for r in events+samples)==list(range(1,1+seal["records"])),"record sequence")
     require(len({r["session"] for r in events+samples})==1,"session")
+    proxies=[r for r in events if formal and r["kind"]=="proxy"]
+    if formal:events=[r for r in events if r["kind"]!="proxy"]
     require(all(r["kind"]=="ledger" for r in events),"event kind")
     audit(events,1)
     grouped=defaultdict(dict)
@@ -49,6 +51,12 @@ def analyze(d):
             ps[r["state"]]=r
     start=next(r["ns"] for r in events if r["state"]=="REMOTE_REGISTERED")
     end=next(r["ns"] for r in events if r["state"]=="CLOSING")
+    if formal:
+        cfg=json.loads((d/"condition.json").read_bytes())
+        require(cfg["mode"] in {"regular","monitor","trace"} and cfg["source"] in {"wall","combined"},"condition")
+        start=next(r["ns"] for r in events if r["state"]=="UI_APPLIED")+2_000_000_000
+        require(end>=start+5_000_000_000,"truncated window")
+        end=start+5_000_000_000
     metrics=measure(events,start,end)
     cohort={}
     model_n=defaultdict(list)
@@ -95,7 +103,11 @@ def analyze(d):
             previous[pid]=proc
         if all("cpu_pct" in x for x in (a,b)):valid.append(r)
     require(len(valid)>=3,"paired CPU")
-    return dict(session=events[0]["session"],window=metrics,ui_fps=len(cohort)*1e9/(end-start),
+    extra={}
+    if formal:
+        from formal_window import camera_metrics
+        extra["camera"]=camera_metrics(events,proxies,samples,grouped,set(cohort),start,end,cfg["source"])
+    return dict(**extra,session=events[0]["session"],window=metrics,ui_fps=len(cohort)*1e9/(end-start),
                 cohort_ids=list(cohort),clock="elapsedRealtime/BOOTTIME",paired_stages_ms={k:distribution([v[k] for v in cohort.values()]) for k in next(iter(cohort.values()))},
                 model_phases_ms={k:distribution(v) for k,v in model_n.items()},paired_cpu_samples=len(valid),
                 main_cpu=distribution([r["main_proc"]["cpu_pct"] for r in valid]),service_cpu=distribution([r["service_proc"]["cpu_pct"] for r in valid]),
@@ -103,4 +115,6 @@ def analyze(d):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("trial",type=Path)
-    print(json.dumps(analyze(p.parse_args().trial),indent=2))
+    p.add_argument("--formal",action="store_true")
+    args=p.parse_args()
+    print(json.dumps(analyze(args.trial,args.formal),indent=2))

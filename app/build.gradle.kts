@@ -49,7 +49,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
     implementation(libs.onnxruntime.android)
     // The isolated diagnostic variant evaluates the whole newer AAR. Production adoption is pending.
-    add("cameraLabImplementation", "com.microsoft.onnxruntime:onnxruntime-android:${libs.versions.onnxruntimeDiagnostic.get()}")
+    if (!providers.gradleProperty("m6Baseline120").isPresent) add("cameraLabImplementation", "com.microsoft.onnxruntime:onnxruntime-android:${libs.versions.onnxruntimeDiagnostic.get()}")
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     implementation(libs.androidx.core)

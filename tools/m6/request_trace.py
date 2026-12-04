@@ -18,12 +18,12 @@ def summarize(evidence):
                 off_cpu_ms=(hi-lo-running)/1e6,matched_binder_transactions=len(evidence["binder"]),
                 wake_events=len(evidence["wakes"]))
 
-def extract(trace_path,trial):
+def extract(trace_path,trial,formal=False):
     from perfetto.protos.perfetto.trace.perfetto_trace_pb2 import Trace
     raw=trace_path.read_bytes()
     trace=Trace.FromString(raw)
     journal=rows(trial/"events.jsonl")
-    audit=analyze(trial)
+    audit=analyze(trial,formal)
     by_id=defaultdict(dict)
     for r in journal:
         if r.get("request",0)>0:by_id[r["request"]][r["state"]]=r
@@ -80,5 +80,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("trace",type=Path)
     p.add_argument("trial",type=Path)
+    p.add_argument("--formal",action="store_true")
     a=p.parse_args()
-    print(json.dumps(extract(a.trace,a.trial),indent=2))
+    print(json.dumps(extract(a.trace,a.trial,a.formal),indent=2))

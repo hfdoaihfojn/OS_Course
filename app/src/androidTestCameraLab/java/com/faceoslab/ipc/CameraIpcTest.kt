@@ -101,6 +101,62 @@ class CameraIpcTest {
         ledger.released(work.id,work.slot,work.generation)
     }
 
+    @Test fun formalCameraWindow() {
+        val args=InstrumentationRegistry.getArguments()
+        require(args.getString("wallReady")=="yes")
+        val mode=checkNotNull(args.getString("mode"))
+        val source=checkNotNull(args.getString("source"))
+        require(mode in setOf("regular","monitor","trace") && source in setOf("wall","combined"))
+        val image=if(source=="combined")fixture() else null
+        val ref=if(image!=null)JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText()) else null
+        val dir=File(ctx.filesDir,"m6-"+java.util.UUID.randomUUID())
+        val journal=TrialJournal(dir)
+        val first=java.util.concurrent.atomic.AtomicLong(0)
+        val error=java.util.concurrent.atomic.AtomicReference<String?>()
+        val over=java.util.concurrent.atomic.AtomicInteger()
+        val manager=ctx.getSystemService(android.app.ActivityManager::class.java)
+        val power=ctx.getSystemService(android.os.PowerManager::class.java)
+        try {activity().use { page ->
+            lateinit var gateway:PoolGateway
+            page.onActivity { activity ->
+                activity.startDiagnostic(image,proxyObserver={ journal.add("proxy",it) },benchmarkMode=mode){row ->
+                    val state=row["state"]
+                    if(state=="MONITOR_SAMPLE"){
+                        val mem=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                        val thermal=power.currentThermalStatus
+                        journal.add("sample",row+mapOf("available" to mem.availMem,"low" to mem.lowMemory,"thermal" to thermal))
+                        val pss=(row["service_proc"] as? Map<*,*>)?.get("pss_kib") as? Long
+                        if(pss!=null && pss>365762)over.incrementAndGet() else over.set(0)
+                        if(mem.lowMemory || thermal>=3 || over.get()>=2)error.compareAndSet(null,"resource stop")
+                    }else{
+                        journal.add("ledger",row)
+                        if(state=="UI_APPLIED")first.compareAndSet(0,row["ns"] as Long)
+                        if(state=="CAMERA_RESULT"){
+                            val value=row["summary"].toString()
+                            val matches=if(ref==null)value=="NO_FACE" else runCatching{
+                                val got=JSONObject(value)
+                                ref.keys().asSequence().toSet()==got.keys().asSequence().toSet() && ref.keys().asSequence().all{ref.getString(it)==got.getString(it)}
+                            }.getOrDefault(false)
+                            if(!matches)error.compareAndSet(null,"unexpected model result")
+                        }
+                        if(state in setOf("TIMEOUT","FAILED_RUN","FAILED_EXECUTOR","DISCONNECTED","BINDING_DIED","TRANSPORT_UNCONFIRMED"))error.compareAndSet(null,state.toString())
+                    }
+                }
+                gateway=checkNotNull(activity.activeGateway())
+            }
+            try {
+                waitFor("first UI or failure"){first.get()!=0L || error.get()!=null}
+                while(error.get()==null && SystemClock.elapsedRealtimeNanos()<first.get()+7_000_000_000L){journal.checkHealthy();Thread.sleep(20)}
+            }finally{
+                page.onActivity{it.stopDiagnostic("E0/E6 结束")}
+                waitFor("released/closed"){gateway.workersShutdown() && gateway.localDescriptors()==0}
+                page.page.analyzerBarrier().get(5,java.util.concurrent.TimeUnit.SECONDS)
+            }
+            check(error.get()==null){error.get().toString()}
+            assertEquals(1,gateway.snapshot().physicalFree)
+        }}finally{journal.close()}
+    }
+
     @Test fun localSynthetic() {
         activity().use {
             val local=RgbProbeEngine(ctx).use { engine -> JSONObject(engine.syntheticCameraSignature(fixture())) }

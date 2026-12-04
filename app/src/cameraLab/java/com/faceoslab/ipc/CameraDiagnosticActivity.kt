@@ -95,13 +95,14 @@ class CameraDiagnosticActivity : ComponentActivity() {
         fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb? = null,
         proxyObserver:((Map<String,Any>)->Unit)? = null,
         syntheticOnly:Boolean=false,
+        benchmarkMode:String?=null,
         observe:(Map<String,Any>) -> Unit = {}
     ) {
         if(pool!=null)return
         if(!syntheticOnly && ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
             permission.launch(Manifest.permission.CAMERA);return
         }
-        val measured=syntheticOnly || (fixture==null && proxyObserver==null)
+        val measured=benchmarkMode!=null || syntheticOnly || (fixture==null && proxyObserver==null)
         val weak=WeakReference(this)
         val listener:(Map<String,Any>) -> Unit = { e ->
             if(measured)weak.get()?.monitor?.event(e)
@@ -139,9 +140,9 @@ class CameraDiagnosticActivity : ComponentActivity() {
                         val snap=gateway.snapshot()
                         val value=current.text(snap,mainProc.label(a),b?.let{svcProc.label(it)} ?: "不可用")
                         observe(mapOf("state" to "MONITOR_SAMPLE","session" to gateway.session,"ns" to android.os.SystemClock.elapsedRealtimeNanos(),"main_proc" to a,"service_proc" to (b ?: emptyMap<String,Any>()),"queued" to snap.queued,"logical_free" to snap.logicalFree,"physical_free" to snap.physicalFree,"running" to snap.running,"physical" to snap.physical))
-                        main.post{if(pool===gateway && monitor===current)monitorView.text=if(current.active)value else "会话已停止 · 指标不可用"}
+                        if(benchmarkMode!="regular")main.post{if(pool===gateway && monitor===current)monitorView.text=if(current.active)value else "会话已停止 · 指标不可用"}
                     }
-                },0,500,java.util.concurrent.TimeUnit.MILLISECONDS)
+                },0,if(benchmarkMode=="regular") 1000L else 500L,java.util.concurrent.TimeUnit.MILLISECONDS)
             }
         }
         gateway.timeoutMs=10000
@@ -162,6 +163,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
             controller=camera
             camera.cameraSelector=CameraSelector.DEFAULT_FRONT_CAMERA
             camera.setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            if(benchmarkMode!=null)camera.imageAnalysisTargetSize=CameraController.OutputSize(android.util.Size(640,480))
             camera.imageAnalysisBackpressureStrategy=ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
             camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver) }
             preview.controller=camera
@@ -194,8 +196,10 @@ class CameraDiagnosticActivity : ComponentActivity() {
         val callbackNs=android.os.SystemClock.elapsedRealtimeNanos()
         val id=frames.incrementAndGet()
         var closeStatus="pending"
+        var closeNs=0L
+        val rawW=image.width;val rawH=image.height;val angle=image.imageInfo.rotationDegrees
         val release=FrameRelease {
-            try { image.close();closeStatus="ok" }
+            try { image.close();closeNs=android.os.SystemClock.elapsedRealtimeNanos();closeStatus="ok" }
             catch(e:Exception){closeStatus="failed";throw e}
         }
         var outcome="SKIPPED"
@@ -223,7 +227,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         } catch(e:Exception){outcome="FAILED_"+e.javaClass.simpleName}
         finally {
             release.attempt()
-            proxyObserver?.invoke(mapOf("session" to source.session,"frame" to id,"outcome" to outcome,"close" to closeStatus,"ns" to android.os.SystemClock.elapsedRealtimeNanos()))
+            proxyObserver?.invoke(mapOf("session" to source.session,"frame" to id,"outcome" to outcome,"close" to closeStatus,"callback_ns" to callbackNs,"close_ns" to closeNs,"raw_w" to rawW,"raw_h" to rawH,"rotation" to angle,"ns" to android.os.SystemClock.elapsedRealtimeNanos()))
             Log.i("FaceOSCameraIPC","proxy session=${source.session} frame=$id outcome=$outcome close=$closeStatus")
         }
     }
