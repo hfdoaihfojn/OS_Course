@@ -24,4 +24,4 @@ def summarize(rows):
 if __name__=="__main__":
     import argparse
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument("trace",type=Path)
-    print(json.dumps(summarize([json.loads(line) for line in ap.parse_args().trace.read_text().splitlines()]),indent=2))
+    print(json.dumps(summarize([json.loads(line) for line in ap.parse_args().trace.read_text().splitlines() if line.strip()]),indent=2))

@@ -13,3 +13,16 @@ class TraceTest(unittest.TestCase):
     def test_consecutive_stop(self):
         for row in self.rows[-2:]:row["pss_kib"]=365763
         with self.assertRaises(ValueError):summarize(self.rows)
+
+
+    def test_adb_export_blank_lines(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Path(folder) / "trace.jsonl"
+            trace.write_bytes(b"\r\r\n".join(json.dumps(row).encode() for row in self.rows))
+            result = subprocess.check_output([sys.executable, "-B", str(Path(__file__).with_name("summarize_sustained.py")), str(trace)])
+            self.assertEqual(json.loads(result)["n"], 24)
