@@ -1,8 +1,7 @@
 """Additional witnesses for formal E0/E6 trials, shared with the trace audit."""
 from collections import Counter
 import json
-from audit_combined import require
-from window_metrics import distribution
+from window_metrics import distribution, require
 
 def camera_metrics(events,proxies,samples,groups,ids,start,end,source):
     by_frame={p["frame"]:p for p in proxies}
