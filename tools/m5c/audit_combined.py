@@ -51,6 +51,8 @@ def audit(folder):
     elapsed_ms=int(samples[-1]["end_ms"])-int(samples[0]["begin_ms"])
     if passed:
         if extended:
+            require([int(r["count"]) for r in samples]==list(range(1,len(samples)+1)), "missing per-result sample")
+            require(set(seq)==results, "per-result sampling coverage")
             require(elapsed_ms>=45000 and len(samples)>12,"sustained duration")
             require(all(int(row["thermal"])<3 for row in samples),"severe thermal status")
         else:require(len(samples)==12,"short sample count")
