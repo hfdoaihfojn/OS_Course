@@ -79,6 +79,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
 
     internal fun startDiagnostic(
         fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb? = null,
+        proxyObserver:((Map<String,Any>)->Unit)? = null,
         observe:(Map<String,Any>) -> Unit = {}
     ) {
         if(pool!=null)return
@@ -115,7 +116,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
             camera.cameraSelector=CameraSelector.DEFAULT_FRONT_CAMERA
             camera.setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
             camera.imageAnalysisBackpressureStrategy=ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture) }
+            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver) }
             preview.controller=camera
             camera.bindToLifecycle(this)
             val initialization=camera.initializationFuture
@@ -140,7 +141,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         }
     }
 
-    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?) {
+    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?,proxyObserver:((Map<String,Any>)->Unit)?) {
         val id=frames.incrementAndGet()
         var closeStatus="pending"
         val release=FrameRelease {
@@ -170,9 +171,12 @@ class CameraDiagnosticActivity : ComponentActivity() {
         } catch(e:Exception){outcome="FAILED_"+e.javaClass.simpleName}
         finally {
             release.attempt()
+            proxyObserver?.invoke(mapOf("session" to source.session,"frame" to id,"outcome" to outcome,"close" to closeStatus,"ns" to android.os.SystemClock.elapsedRealtimeNanos()))
             Log.i("FaceOSCameraIPC","proxy session=${source.session} frame=$id outcome=$outcome close=$closeStatus")
         }
     }
+
+    internal fun analyzerBarrier() = analysis.submit {}
 
     internal fun stopDiagnostic(message:String) {
         val old=pool

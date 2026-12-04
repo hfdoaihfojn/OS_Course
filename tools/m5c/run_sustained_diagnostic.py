@@ -106,7 +106,10 @@ def main():
         record("combined-foreground.txt",*launch)
     case="combinedWallAndPattern" if a.combined_wall_ready else "sustainedSingleWorker"
     extra=["-e","wallReady","yes"] if a.combined_wall_ready else []
-    if a.sustained45:extra+=["-e","combinedProfile","sustained45"]
+    if a.sustained45:
+        import uuid
+        journal_id=str(uuid.uuid4())
+        extra+=["-e","combinedProfile","sustained45","-e","journalId",journal_id]
     cmd=base+["shell","am","instrument","-w","-e","class",method+case,*extra,RUNNER]
     (out/"instrument-command.json").write_text(json.dumps(cmd[3:]))
     with (out/"instrument.txt").open("wb") as f:
@@ -136,6 +139,14 @@ def main():
                     record(name,"shell","run-as",PKG,"cat","files/"+name)
             record("exits-after.txt","shell","dumpsys","activity","exit-info",PKG)
             record("thermal-after.txt","shell","dumpsys","thermalservice")
+            if a.sustained45:
+                for name in ["events.jsonl","samples.jsonl","seal.json"]:
+                    args=["exec-out","run-as",PKG,"cat","files/trial-"+journal_id+"/"+name]
+                    r=subprocess.run(base+args,capture_output=True,timeout=45)
+                    (out/name).write_bytes(r.stdout)
+                    with (out/"commands.jsonl").open("a") as log:
+                        print(json.dumps(dict(args=args,code=r.returncode)),file=log)
+                    if r.returncode: (out/(name+".error")).write_bytes(r.stderr)
     if "OK (1 test)" not in (out/"instrument.txt").read_text(errors="replace"):
         raise RuntimeError("inspect failed batch before next run")
 if __name__=="__main__":

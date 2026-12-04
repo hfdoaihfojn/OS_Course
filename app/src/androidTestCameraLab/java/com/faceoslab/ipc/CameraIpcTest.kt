@@ -146,29 +146,42 @@ class CameraIpcTest {
         val image=fixture()
         val reference=JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText())
         require(reference.length()==12 && reference.getString("status")=="THREE_MODELS_RAN")
-        val events=java.util.concurrent.LinkedBlockingQueue<Map<String,Any>>()
+        val events=java.util.concurrent.ArrayBlockingQueue<Map<String,Any>>(512)
+        val overflow=java.util.concurrent.atomic.AtomicBoolean(false)
+        val journal=InstrumentationRegistry.getArguments().getString("journalId")?.let {
+            TrialJournal(File(ctx.filesDir,"trial-"+java.util.UUID.fromString(it)))
+        }
         val manager=ctx.getSystemService(android.app.ActivityManager::class.java)
-        activity().use { foreground ->
+        try { activity().use { foreground ->
             sample("main_before")
             lateinit var gateway:PoolGateway
-            foreground.onActivity { it.startDiagnostic(image){e -> events.add(e)};gateway=checkNotNull(it.activeGateway()) }
+            foreground.onActivity { it.startDiagnostic(image,proxyObserver={row->journal?.add("proxy",row)}){e ->
+                journal?.add("ledger",e)
+                if(e["state"] !in setOf("CAMERA_OFFER","QUEUED","DROPPED_QUEUED") && !events.offer(e))overflow.set(true)
+            };gateway=checkNotNull(it.activeGateway()) }
             var high=0
             var completed=0
             val extended=InstrumentationRegistry.getArguments().getString("combinedProfile")=="sustained45"
             var firstSample:Long?=null
+            var sampleEnd=0L
+            var servicePid=0
             val power=ctx.getSystemService(android.os.PowerManager::class.java)
             val end=SystemClock.elapsedRealtime()+if(extended)60000 else 30000
             try {
-                while(if(extended) firstSample==null || SystemClock.elapsedRealtime()-firstSample<45000 else completed<12) {
+                while(if(extended) firstSample==null || sampleEnd-firstSample<45000 else completed<12) {
                     check(SystemClock.elapsedRealtime()<end){"combined deadline"}
                     val e=events.poll(250,java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    journal?.checkHealthy();check(!overflow.get())
                     val state=e["state"]
+                    if(state=="REMOTE_READY")servicePid=(e["remote_pid"] as Number).toInt()
                     check(state !in setOf("TIMEOUT","DISCONNECTED","BINDING_DIED","REMOTE_FAILED_RUN","FAILED_EXECUTOR","TRANSPORT_UNCONFIRMED","UNBOUND")){"failed event $state"}
-                    if(state!="REMOTE_RESULT")continue
-                    val actual=JSONObject(e["digest"] as String)
+                    if(state!="CAMERA_RESULT")continue
+                    val actual=JSONObject(e["summary"] as String)
                     assertEquals(reference.keys().asSequence().toSet(),actual.keys().asSequence().toSet())
                     reference.keys().forEach { assertEquals(it,reference.getString(it),actual.getString(it)) }
-                    val pid=(e["remote_pid"] as Number).toInt()
+                    val pid=servicePid
+                    check(pid>0)
+                    try {
                     val start=SystemClock.elapsedRealtime()
                     val fd=inst.uiAutomation.executeShellCommand("run-as com.faceoslab.diagnostic cat /proc/$pid/smaps_rollup")
                     val raw=android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { it.readText() }
@@ -177,21 +190,30 @@ class CameraIpcTest {
                     val mainPss=Debug.getPss()
                     val memory=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
                     completed++
+                    sampleEnd=SystemClock.elapsedRealtime()
+                    journal?.add("sample",mapOf("count" to completed,"request" to e.getValue("request"),"session" to gateway.session,
+                        "begin_ms" to start,"end_ms" to sampleEnd,"main_pss" to mainPss,"svc_pss" to pss,"pid" to pid,
+                        "available_bytes" to memory.availMem,"low" to memory.lowMemory,"thermal" to power.currentThermalStatus,"status" to "OK"))
                     android.util.Log.i("FaceOSCameraMem","stage=combined count=$completed request=${e["request"]} pid=$pid svc_pss=$pss main_pss=$mainPss begin_ms=$start end_ms=${SystemClock.elapsedRealtime()} available_bytes=${memory.availMem} low=${memory.lowMemory} thermal=${power.currentThermalStatus}")
                     high=if(pss>365762) high+1 else 0
                     check(!memory.lowMemory && high<2){"combined resource stop"}
                     if(extended)check(power.currentThermalStatus<android.os.PowerManager.THERMAL_STATUS_SEVERE){"severe thermal status"}
                     if(completed==1)sample("main_consuming")
+                    } catch(t:Throwable){
+                        journal?.add("error",mapOf("request" to e.getValue("request"),"session" to gateway.session,"reason" to t.toString()))
+                        throw t
+                    }
                 }
             } finally {
                 foreground.onActivity{it.stopDiagnostic("组合诊断结束")}
                 waitFor("physical shutdown"){gateway.workersShutdown() && gateway.localDescriptors()==0}
+                foreground.page.analyzerBarrier().get(5,java.util.concurrent.TimeUnit.SECONDS)
                 sample("main_closed")
                 if(extended){Thread.sleep(3000);sample("main_closed_3s")}
             }
             assertEquals(1,gateway.snapshot().physicalFree)
             assertEquals(1,gateway.snapshot().logicalFree)
-        }
+        } } finally { journal?.close() }
     }
 
     @Test fun emptySceneLifecycle() {

@@ -11,12 +11,16 @@ WALL = ROOT / "docs/evidence/m5c/camera-k1-20261203/device-wall-02"
 
 def camera(rows, expected_summary="NO_FACE"):
     ledger_rows = []
-    by_state = defaultdict(dict)
     for line in rows:
         if "FaceOSCameraIPC: {" not in line:
             continue
         fields = dict(re.findall(r"(\w+)=([^,} ]+)", line.split("FaceOSCameraIPC: {",1)[1]))
         ledger_rows.append({k:int(v) if re.fullmatch(r"-?\d+",v) else v for k,v in fields.items()})
+    return camera_rows(ledger_rows, expected_summary)
+
+def camera_rows(ledger_rows, expected_summary=None):
+    by_state = defaultdict(dict)
+    for fields in ledger_rows:
         state = fields["state"]
         if state not in ("CAMERA_OFFER", "CAMERA_RESULT", "PHYSICAL_RELEASED"):
             continue
