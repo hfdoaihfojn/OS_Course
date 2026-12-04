@@ -58,7 +58,9 @@ def analyze(d):
         offer=p["CAMERA_OFFER"]
         res=p["CAMERA_RESULT"]
         require(all(res[k]==offer[k] for k in ("camera_session","epoch","frame")),"frame binding")
-        if "UI_APPLIED" not in p:continue
+        if "UI_APPLIED" not in p:
+            require(res["ns"]>=end,"application result missing UI witness before close")
+            continue
         ui=p["UI_APPLIED"]
         require(res["ns"]<=ui["ns"] and all(ui[k]==res[k] for k in ("slot","generation","camera_session","epoch","frame")),"ui binding")
         if not start<=ui["ns"]<end:continue
@@ -94,7 +96,7 @@ def analyze(d):
         if all("cpu_pct" in x for x in (a,b)):valid.append(r)
     require(len(valid)>=3,"paired CPU")
     return dict(session=events[0]["session"],window=metrics,ui_fps=len(cohort)*1e9/(end-start),
-                cohort_ids=list(cohort),paired_stages_ms={k:distribution([v[k] for v in cohort.values()]) for k in next(iter(cohort.values()))},
+                cohort_ids=list(cohort),clock="elapsedRealtime/BOOTTIME",paired_stages_ms={k:distribution([v[k] for v in cohort.values()]) for k in next(iter(cohort.values()))},
                 model_phases_ms={k:distribution(v) for k,v in model_n.items()},paired_cpu_samples=len(valid),
                 main_cpu=distribution([r["main_proc"]["cpu_pct"] for r in valid]),service_cpu=distribution([r["service_proc"]["cpu_pct"] for r in valid]),
                 sample_pair_span_ms=distribution([(r["service_proc"]["end_ns"]-r["main_proc"]["begin_ns"])/1e6 for r in valid]))
