@@ -1,6 +1,7 @@
 package com.faceoslab
 
 import android.content.Intent
+import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -11,6 +12,7 @@ import com.faceoslab.core.inference.ModelPreprocessing.Rgb
 import com.faceoslab.identity.*
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.security.KeyStore
@@ -20,6 +22,12 @@ class E1FieldTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val context = inst.targetContext
 
+    @Before fun bringAppToForeground() {
+        val launcher = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName)?.component)
+        val fd = inst.uiAutomation.executeShellCommand("am start -W -n ${launcher.flattenToString()}")
+        ParcelFileDescriptor.AutoCloseInputStream(fd).bufferedReader().use { check("Status: ok" in it.readText()) }
+    }
+
     @Test fun landingPageRequiresActionBeforeCameraOrRecording() {
         fun buttons(v: View): List<Button> = when (v) {
             is Button -> listOf(v)
@@ -28,7 +36,8 @@ class E1FieldTest {
         }
         val dir = FieldRecord.directory(context)
         val before = dir.list().orEmpty().toSet()
-        ActivityScenario.launch<PairedFieldActivity>(Intent(context, PairedFieldActivity::class.java)).use { page ->
+        val intent = Intent(context, PairedFieldActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ActivityScenario.launch<PairedFieldActivity>(intent).use { page ->
             page.onActivity { a ->
                 val all = buttons(a.window.decorView)
                 assertTrue(all.single { it.text == "准备当前场景" }.isEnabled)
@@ -80,6 +89,7 @@ class E1FieldTest {
                     val saved = File(directory,"${record.id}.json").readText()
                     assertFalse(saved.contains("private-test-alias") || saved.contains(id))
                     assertEquals(5,JSONObject(saved).getJSONArray("rows").length())
+                    File(context.cacheDir,"e1-field-synthetic-check.json").writeText(saved)
                     repo.delete(id)
                     assertThrows(IllegalStateException::class.java) { e.pair(blank,6,2500) }
                 }
