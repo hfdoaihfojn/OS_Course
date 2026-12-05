@@ -100,6 +100,8 @@ class CameraDiagnosticActivity : ComponentActivity() {
         proxyObserver:((Map<String,Any>)->Unit)? = null,
         syntheticOnly:Boolean=false,
         directCamera:Boolean=false,
+        queueCapacity:Int=2,
+        dropNew:Boolean=false,
         benchmarkMode:String?=null,
         exactPreflight:Boolean=false,
         expectedRotation:Int?=null,
@@ -128,7 +130,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
                 weak.get()?.let { page -> page.main.post { page.handle(source,e) } }
             }
         }
-        val gateway=if(fixture==null) PoolGateway.camera(applicationContext,listener) else PoolGateway.syntheticCameraReference(applicationContext,listener)
+        val gateway=if(fixture==null) PoolGateway.camera(applicationContext,listener,queueCapacity,dropNew) else PoolGateway.syntheticCameraReference(applicationContext,listener,queueCapacity,dropNew)
         if(!CameraSlotOwner.gateway.compareAndSet(null,gateway)) {
             gateway.close();status.text="上次诊断资源尚未确认释放";return
         }
@@ -156,6 +158,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         }
         gateway.timeoutMs=10000
         try {
+            if(benchmarkMode!=null)observe(mapOf("state" to "QUEUE_CONFIG","session" to gateway.session,"ns" to android.os.SystemClock.elapsedRealtimeNanos(),"pid" to android.os.Process.myPid(),"tid" to android.os.Process.myTid(),"capacity" to gateway.queueCapacity,"drop_new" to dropNew))
             gateway.bind()
             if(syntheticOnly){
                 val input=checkNotNull(fixture)

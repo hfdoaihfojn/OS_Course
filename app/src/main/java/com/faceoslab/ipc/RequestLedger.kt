@@ -7,8 +7,8 @@ import java.util.concurrent.Semaphore
  * One logical permit per dispatched request; physical permit remains held until matching ACK.
  * Camera producers must close ImageProxy after copying bounded input; this layer never owns it.
  */
-class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int, private val maxBytes:Int, private val observer:(Event)->Unit) {
- constructor(capacity:Int,queueCapacity:Int,observer:(Event)->Unit={}) : this(capacity,queueCapacity,65536,observer)
+class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int, private val maxBytes:Int, private val dropNew:Boolean, private val observer:(Event)->Unit) {
+ constructor(capacity:Int,queueCapacity:Int,observer:(Event)->Unit={}) : this(capacity,queueCapacity,65536,false,observer)
  data class Event(val state:String,val request:Long,val slot:Int,val generation:Long,
                   val logicalFree:Int,val physicalFree:Int,val queued:Int,val running:Int,val physical:Int,
                   val ns:Long=System.nanoTime(),val thread:Long=Thread.currentThread().id)
@@ -33,8 +33,10 @@ class RequestLedger internal constructor(val capacity:Int, val queueCapacity:Int
  @Synchronized fun offer(data:ByteArray,width:Int=data.size,height:Int=1,frame:Frame?=null):Long? {
   if(closed){event("REJECT_CLOSED");return null}
   require(data.isNotEmpty() && data.size<=maxBytes)
+  val id=++next
+  if(queue.size==queueCapacity && dropNew){event("DROPPED_NEW",id);return id}
   if(queue.size==queueCapacity){val old=queue.removeFirst();event("DROPPED_QUEUED",old.id)}
-  val id=++next;queue.addLast(Work(id,0,0,data.copyOf(),width,height,frame));event("QUEUED",id);return id
+  queue.addLast(Work(id,0,0,data.copyOf(),width,height,frame));event("QUEUED",id);return id
  }
  @Synchronized fun take():Work? {
   if(closed || queue.isEmpty() || physical.availablePermits()==0)return null

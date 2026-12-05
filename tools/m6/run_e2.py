@@ -15,10 +15,10 @@ ORDER=[("wall","local"),("wall","remote"),("combined","remote"),("combined","loc
        ("wall","remote"),("wall","local"),("combined","local"),("combined","remote")]
 
 
-def run(adb):
+def run(adb, *, out=OUT, order=ORDER, summarize=report, e5=False):
     def cmd(*args,save=None):
         p=subprocess.run([adb,*map(str,args)],capture_output=True,timeout=180)
-        with (OUT/"commands.jsonl").open("a",encoding="utf8") as f:
+        with (out/"commands.jsonl").open("a",encoding="utf8") as f:
             import time
             print(json.dumps(dict(args=list(map(str,args)),utc_ns=time.time_ns(),exit=p.returncode,stderr=p.stderr.decode(errors="replace"))),file=f)
         if save:save.write_bytes(p.stdout)
@@ -30,7 +30,7 @@ def run(adb):
     def inventory():
         return set(re.findall(r"(?m)^m6-[a-f0-9-]{36}$",cmd("shell","run-as",PKG,"ls","files").decode().replace("\r","")))
     lock=ROOT/"docs/models/model-lock.json"
-    require(not (OUT/"freeze.json").exists(),"batch already frozen")
+    require(not (out/"freeze.json").exists(),"batch already frozen")
     require(cmd("shell","getconf","PAGE_SIZE").strip()==b"4096","page size")
     device={k:cmd("shell","getprop",k).decode().strip() for k in BASE["device"]}
     require(device==BASE["device"],"device binding")
@@ -42,28 +42,36 @@ def run(adb):
         for m,f in {"scrfd_500m_kps":"m3/scrfd","edgeface_xxs":"m4/edgeface_xxs","minifas_v2":"m4/minifas_v2"}.items():
             require(sha(apk.read("assets/"+f+".onnx"))==models[m],"model "+m)
         pattern=sha(apk.read("assets/m6/pattern.rgb"))
-    cfg=dict(device=device,page_size=4096,rotation=0,order=ORDER,git=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),apk=sha(APP.read_bytes()),test_apk=sha(TEST.read_bytes()),model_lock=BASE["model_lock"],native=native,runtime="1.20.0",pattern=pattern,protocol=sha((OUT/"protocol.md").read_bytes()))
-    write(OUT/"freeze.json",cfg)
+    cfg=dict(device=device,page_size=4096,rotation=0,order=order,git=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),apk=sha(APP.read_bytes()),test_apk=sha(TEST.read_bytes()),model_lock=BASE["model_lock"],native=native,runtime="1.20.0",pattern=pattern,protocol=sha((out/"protocol.md").read_bytes()))
+    write(out/"freeze.json",cfg)
     for f,pkg,key in [(APP,PKG,"apk"),(TEST,PKG+".test","test_apk")]:
         require(b"Success" in cmd("install","-r","-t",f),"install")
         path=cmd("shell","pm","path",pkg).decode().strip().removeprefix("package:")
         require(cmd("shell","sha256sum",path).decode().split()[0]==cfg[key],"installed hash")
     cls="com.faceoslab.ipc.CameraIpcTest#"
-    test("com.faceoslab.FixedInputModelTest#fixedInputCorrectnessAndLifecycle",OUT/"m2-test.txt")
-    cmd("exec-out","run-as",PKG,"cat","files/m2-results/android-report.json",save=OUT/"m2.json")
-    test(cls+"localSynthetic",OUT/"local-preflight.txt")
-    cmd("exec-out","run-as",PKG,"cat","files/camera-synthetic-local.json",save=OUT/"reference.json")
-    test(cls+"remoteSyntheticAndInflightStop",OUT/"remote-preflight.txt")
-    cmd("exec-out","run-as",PKG,"cat","files/camera-synthetic-events.json",save=OUT/"preflight-events.json")
-    for index,(source,execution) in enumerate(ORDER,1):
-        d=OUT/f"run-{index:02}"
+    test("com.faceoslab.FixedInputModelTest#fixedInputCorrectnessAndLifecycle",out/"m2-test.txt")
+    cmd("exec-out","run-as",PKG,"cat","files/m2-results/android-report.json",save=out/"m2.json")
+    test(cls+"localSynthetic",out/"local-preflight.txt")
+    cmd("exec-out","run-as",PKG,"cat","files/camera-synthetic-local.json",save=out/"reference.json")
+    if e5:
+        for capacity,policy_name in [(1,"old"),(2,"old"),(2,"new")]:
+            test(cls+"remoteSyntheticAndInflightStop",out/f"preflight-{capacity}-{policy_name}.txt","-e","queue",str(capacity),"-e","policy",policy_name)
+            cmd("exec-out","run-as",PKG,"cat","files/camera-synthetic-events.json",save=out/f"preflight-{capacity}-{policy_name}.json")
+    else:
+        test(cls+"remoteSyntheticAndInflightStop",out/"remote-preflight.txt")
+    cmd("exec-out","run-as",PKG,"cat","files/camera-synthetic-events.json",save=out/"preflight-events.json")
+    for index,condition in enumerate(order,1):
+        source,execution,*policy=condition
+        options=dict(queue=policy[0],policy=policy[1]) if policy else {}
+        flags=["-e","queue",str(policy[0]),"-e","policy",policy[1]] if policy else []
+        d=out/f"run-{index:02}"
         d.mkdir()
-        write(d/"condition.json",dict(source=source,execution=execution,mode="regular",rotation=0,freeze=sha((OUT/"freeze.json").read_bytes())))
+        write(d/"condition.json",dict(**options,source=source,execution=execution,mode="regular",rotation=0,freeze=sha((out/"freeze.json").read_bytes())))
         before=inventory()
         cmd("shell","dumpsys","battery",save=d/"battery.txt")
         cmd("shell","dumpsys","activity","exit-info",PKG,save=d/"exit-before.txt")
         try:
-            test(cls+"formalCameraWindow",d/"instrument.txt","-e","wallReady","yes","-e","rotation","0","-e","source",source,"-e","mode","regular","-e","execution",execution)
+            test(cls+"formalCameraWindow",d/"instrument.txt","-e","wallReady","yes","-e","rotation","0","-e","source",source,"-e","mode","regular","-e","execution",execution,*flags)
         finally:
             dirs=inventory()-before
             if len(dirs)==1:
@@ -71,7 +79,7 @@ def run(adb):
                 for name in ["events.jsonl","samples.jsonl","seal.json"]:
                     cmd("exec-out","run-as",PKG,"cat","files/"+folder+"/"+name,save=d/name)
             cmd("shell","dumpsys","activity","exit-info",PKG,save=d/"exit-after.txt")
-        data=report(d)
+        data=summarize(d)
         events=[json.loads(line) for line in (d/"events.jsonl").read_bytes().splitlines()]
         pids={r[k] for r in events for k in ("pid","remote_pid") if r.get(k)}
         for entry in re.split(r"ApplicationExitInfo #\d+:",(d/"exit-after.txt").read_text(errors="replace"))[1:]:

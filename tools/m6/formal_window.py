@@ -23,7 +23,8 @@ def camera_metrics(events,proxies,samples,groups,ids,start,end,source,rotation):
         require(frame not in frames and frame in by_frame,"frame reused")
         frames.add(frame)
         proxy=by_frame[frame]
-        require(proxy["outcome"]=="OFFERED" and proxy["callback_ns"]==offer["callback_ns"]<=offer["convert_start"]<=offer["convert_end"]<=proxy["close_ns"]<=ph["QUEUED"]["ns"],"camera copy/close order")
+        admission=ph["QUEUED"] if "QUEUED" in ph else ph["DROPPED_NEW"]
+        require(proxy["outcome"]=="OFFERED" and proxy["callback_ns"]==offer["callback_ns"]<=offer["convert_start"]<=offer["convert_end"]<=proxy["close_ns"]<=admission["ns"],"camera copy/close order")
         dims=(proxy["rgb_w"],proxy["rgb_h"])
         require(proxy["rgb_bytes"]==921600 and (proxy["camera_session"],proxy["epoch"])==(offer["camera_session"],offer["epoch"]),"RGB/frame binding")
         payload=dims if source=="wall" else (320,240)

@@ -9,12 +9,14 @@ from audit_request import analyze
 from audit_wall_preflight import geometry
 
 
-def report(d):
+def report(d, *, queue_experiment=False):
     config=json.loads((d/"condition.json").read_bytes())
     freeze=(d.parent/"freeze.json").read_bytes()
     require(hashlib.sha256(freeze).hexdigest()==config["freeze"],"freeze SHA")
     remote=config["execution"]=="remote"
-    require([config["source"],config["execution"]]==json.loads(freeze)["order"][int(d.name[-2:])-1],"order")
+    condition=[config["source"],config["execution"]]
+    if queue_experiment:condition.extend([config["queue"],config["policy"]])
+    require(condition==json.loads(freeze)["order"][int(d.name[-2:])-1],"order")
     if remote:
         analyze(d,True)  # existing physical proof and camera audit
     seal=json.loads((d/"seal.json").read_bytes())
@@ -50,6 +52,9 @@ def report(d):
         frame=offer["frame"]; p=proxies[frame]
         require(frame not in observed and p["outcome"]=="OFFERED" and offer["camera_session"]==p["camera_session"] and offer["epoch"]==p["epoch"],"frame binding")
         observed.add(frame)
+        if queue_experiment and "DROPPED_NEW" in g:
+            require(set(g)=={"DROPPED_NEW","CAMERA_OFFER"} and config["policy"]=="new","rejected input used")
+            continue
         require("QUEUED" in g,"offer/queue")
         if "DISPATCH" not in g:
             require(sum(s in g for s in ("DROPPED_QUEUED","CANCELLED_QUEUED"))==1,"queue disposition")

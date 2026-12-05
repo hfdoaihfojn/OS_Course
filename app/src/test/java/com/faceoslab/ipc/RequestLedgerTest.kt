@@ -3,6 +3,23 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.*
 class RequestLedgerTest {
+ @Test fun fullQueueRetainsExpectedFramesAndActiveOwnership() {
+  for((capacity,dropNew) in listOf(1 to false,2 to false,2 to true)) {
+   val events=mutableListOf<RequestLedger.Event>()
+   val ledger=RequestLedger(1,capacity,16,dropNew,events::add)
+   fun offer()=ledger.offer(byteArrayOf(1))!!
+   offer();val active=ledger.take()!!
+   val waiting=List(capacity){offer()}
+   val extra=offer()
+   val dropped=if(dropNew)extra else waiting.first()
+   assertEquals(dropped,events.single{it.state.startsWith("DROPPED")}.request)
+   ledger.cancel(active.id);assertNull(ledger.take())
+   assertFalse(ledger.released(active.id,active.slot,2))
+   assertTrue(ledger.released(active.id,active.slot,1))
+   assertEquals((if(dropNew)waiting else waiting.drop(1)+extra).first(),ledger.take()!!.id)
+  }
+ }
+
  @Test fun kOneAndTwoAreBoundedAndInputsIsolated(){
   for(k in 1..2){val ev=mutableListOf<RequestLedger.Event>();val l=RequestLedger(k,2,ev::add)
    val input=byteArrayOf(9);repeat(k){l.offer(input);val w=l.take()!!;input[0]=7;assertEquals(if(it==0)9.toByte() else 7.toByte(),w.data[0])}

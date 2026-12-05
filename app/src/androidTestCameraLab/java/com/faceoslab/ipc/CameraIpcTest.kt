@@ -290,7 +290,7 @@ class CameraIpcTest {
                     journal.add("proxy",proxy)
                     if(proxy["close"]!="ok" || proxy["outcome"] !in setOf("OFFERED","CLOSED","SKIPPED"))
                         error.compareAndSet(null,"proxy "+proxy["frame"]+": "+proxy["outcome"])
-                },directCamera=direct,benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
+                },directCamera=direct,queueCapacity=args.getString("queue","2").toInt(),dropNew=args.getString("policy","old")=="new",benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
                     val state=row["state"]
                     if(state=="MONITOR_SAMPLE"){
                         val mem=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
@@ -341,7 +341,8 @@ class CameraIpcTest {
         val local=JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText())
         val events=CopyOnWriteArrayList<Map<String,Any>>()
         activity().use {
-            val gateway=PoolGateway.syntheticCameraReference(ctx,events::add)
+            val args=InstrumentationRegistry.getArguments()
+            val gateway=PoolGateway.syntheticCameraReference(ctx,events::add,args.getString("queue","2").toInt(),args.getString("policy","old")=="new")
             gateway.timeoutMs=15000
             fun seen(name:String,id:Long)=events.any{it["state"]==name && it["request"]==id}
             try {

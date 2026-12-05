@@ -13,14 +13,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * No camera or biometric input is connected. No death recovery or automatic rebind.
  */
 class PoolGateway private constructor(context:Context,val k:Int,val queueCapacity:Int,
- private val rgb:Boolean,private val camera:Boolean,private val observer:(Map<String,Any>)->Unit) {
+ private val rgb:Boolean,private val camera:Boolean,private val observer:(Map<String,Any>)->Unit,private val dropNew:Boolean=false) {
  constructor(context:Context,k:Int,queueCapacity:Int=2,observer:(Map<String,Any>)->Unit={}) :
   this(context,k,queueCapacity,false,false,observer)
  companion object {
   fun rgbVerification(context:Context,observer:(Map<String,Any>)->Unit,k:Int=1)=PoolGateway(context,k,2,true,false,observer)
-  internal fun syntheticCameraReference(context:Context,observer:(Map<String,Any>)->Unit)=
-   PoolGateway(context,1,2,true,true,observer).apply { referenceOnly=true }
-  internal fun camera(context:Context,observer:(Map<String,Any>)->Unit)=PoolGateway(context,1,2,true,true,observer)
+  internal fun syntheticCameraReference(context:Context,observer:(Map<String,Any>)->Unit,q:Int=2,dropNew:Boolean=false)=
+   PoolGateway(context,1,q,true,true,observer,dropNew).apply { referenceOnly=true }
+  internal fun camera(context:Context,observer:(Map<String,Any>)->Unit,q:Int=2,dropNew:Boolean=false)=PoolGateway(context,1,q,true,true,observer,dropNew)
  }
  private var referenceOnly=false
  internal var directCamera=false
@@ -31,7 +31,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  private val context=context.applicationContext
  private val lock=Any()
  val session=UUID.randomUUID().toString()
- private val ledger=RequestLedger(k,queueCapacity,slotBytes){e->record(mapOf("state" to e.state,"request" to e.request,"slot" to e.slot,"generation" to e.generation,
+ private val ledger=RequestLedger(k,queueCapacity,slotBytes,dropNew){e->record(mapOf("state" to e.state,"request" to e.request,"slot" to e.slot,"generation" to e.generation,
   "logical_free" to e.logicalFree,"physical_free" to e.physicalFree,"queued" to e.queued,"running" to e.running,"physical" to e.physical,"ledger_thread" to e.thread))}
  private val executor=ThreadPoolExecutor(1,1,0L,TimeUnit.MILLISECONDS,ArrayBlockingQueue(1),{r->Thread(r,"faceos-pool-producer")},ThreadPoolExecutor.AbortPolicy())
  private val timer=ScheduledThreadPoolExecutor(1).apply{removeOnCancelPolicy=true}
