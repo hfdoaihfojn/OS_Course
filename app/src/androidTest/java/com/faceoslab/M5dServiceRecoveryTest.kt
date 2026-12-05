@@ -16,6 +16,12 @@ import java.io.File
 
 class M5dServiceRecoveryTest {
     @Test fun realServiceExitAndCheckedOutputInNewProcess() {
+        exercise(exit = true)
+    }
+    @Test fun timeoutDiscardsLateResultBeforeFreshInference() {
+        exercise(exit = false)
+    }
+    private fun exercise(exit: Boolean) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("m5dFault") == "true")
         val pid = Process.myPid()
         ActivityScenario.launch(RecoveryActivity::class.java).use { scene ->
@@ -42,18 +48,34 @@ class M5dServiceRecoveryTest {
             click("连接并验证三模型")
             val before = servicePid(await("三模型推理已就绪"))
             assertNotEquals(pid, before)
-            click("模拟推理服务意外退出")
+            if (!exit) {
+                click("再运行一次固定输入")
+                val repeated = await("第 1 代 · 请求 2 输出已核对")
+                assertTrue(repeated.contains("本代已发送 2 · 按期返回 2"))
+                assertTrue(Regex("往返 \\d+\\.\\d{2} ms").containsMatchIn(repeated))
+            }
+            click(if (exit) "模拟推理服务意外退出" else "模拟请求超时")
             val after = await("重连成功，三模型输出已核对")
             val newPid = servicePid(after)
-            assertNotEquals(before, newPid)
             assertNotEquals(pid, newPid)
-            assertTrue(after.contains("BINDER_DEAD"))
+            if (exit) {
+                assertNotEquals(before, newPid)
+                assertTrue(after.contains("BINDER_DEAD"))
+            } else {
+                val timeout = after.indexOf("第 1 代 · 请求 3 超时")
+                val late = after.indexOf("第 1 代 · 请求 3 迟到结果已丢弃")
+                val closed = after.indexOf("第 1 代 · 旧槽本地映射和描述符已关闭")
+                val retired = after.indexOf("第 1 代 · 旧会话已解绑")
+                assertTrue(after, timeout >= 0 && late > timeout && closed > late && retired > closed)
+                assertFalse(after.contains("第 1 代 · 请求 3 输出已核对"))
+                assertFalse(after.contains("BINDER_DEAD"))
+            }
             assertTrue(after.contains("旧会话已解绑"))
             assertTrue(after.contains("主 PID $pid"))
             assertTrue(after.contains("第 2 代 · 三模型已加载"))
             assertTrue(after.contains("第 2 代 · 请求 1 输出已核对"))
             File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,
-                "m5d-recovery.txt").writeText(after)
+                if (exit) "m5d-recovery.txt" else "m5d-timeout.txt").writeText(after)
         }
     }
 }

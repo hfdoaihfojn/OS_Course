@@ -4,16 +4,17 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from e1_field_records import grouped, POLICY
+from e1_field_records import field_report, grouped, POLICY
 
 
 class GroupComparisonTest(unittest.TestCase):
-    def put(self, root, version, reason, rows):
+    def put(self, root, version, reason, rows, scene="UNKNOWN"):
         identifier = str(uuid4())
-        data = dict(schema="e1-field-v1", id=identifier, scene="UNKNOWN", template_version=version,
+        data = dict(schema="e1-field-v1", id=identifier, scene=scene, template_version=version,
                     policy=POLICY, reason=reason, duration_ms=15000 if reason == "WINDOW_COMPLETE" else 100,
                     rows=rows)
         (root / (identifier + ".json")).write_text(json.dumps(data), encoding="utf-8")
+        return identifier
 
     def test_interrupted_match_never_counts_as_full_attempt(self):
         match = dict(state="MATCH", faces=1, pad=1.0, cosine=0.8)
@@ -46,3 +47,40 @@ class GroupComparisonTest(unittest.TestCase):
             self.assertEqual(group["pad"]["one_available"], 1)
             self.assertEqual(group["cosine"]["both_available"], 0)
             self.assertIsNone(group["cosine"]["max_abs_difference"])
+
+    def test_interrupted_and_cross_revision_windows_do_not_complete_a_batch(self):
+        face = dict(state="UNKNOWN", faces=1, pad=1.0, cosine=0.1)
+        rows = [dict(frame=1, elapsed_ms=8, off=face, on=face)]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIn("尚无已导出的窗口", field_report(grouped(root)))
+            for scene in ("SELF", "SCREEN"):
+                for _ in range(3):
+                    self.put(root, 1, "WINDOW_COMPLETE", rows, scene)
+            for _ in range(3):
+                self.put(root, 2, "WINDOW_COMPLETE", rows)
+            token = self.put(root, 1, "MANUAL_STOP", rows)
+            partial = field_report(grouped(root))
+            self.assertNotIn(token, partial)
+            self.assertNotIn("三场景均已取得", partial)
+            self.assertIn("| 未注册真人 | 0／1 | —", partial)
+            for _ in range(3):
+                self.put(root, 1, "WINDOW_COMPLETE", rows)
+            self.assertEqual(field_report(grouped(root)).count("三场景均已取得"), 1)
+
+    def test_mixed_live_attack_and_error_counts_are_preserved(self):
+        good = dict(state="MATCH", faces=1, pad=0.99681, cosine=0.74123)
+        attack = dict(state="ATTACK_SUSPECTED", faces=1, pad=0.1, cosine=0.2)
+        error = dict(state="MODEL_ERROR", faces=None, pad=None, cosine=None, error="TestFault")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            token = self.put(root, 1, "WINDOW_COMPLETE", [
+                dict(frame=1, elapsed_ms=1, off=good, on=error),
+                dict(frame=2, elapsed_ms=2, off=attack, on=attack)], "SCREEN")
+            data = grouped(root)
+            self.assertEqual(data["groups"][0]["known_face_counts"], dict(pairs=1, different=0, unavailable=1))
+            report = field_report(data)
+            self.assertIn("| 屏幕照片 | 关 | 1/1 | 0/1 | 0/1 | 1/1 | 1/1 | 1/1 | 0/1 | 0 |", report)
+            self.assertIn("| 屏幕照片 | 开 | 0/1 | 1/1 | 0/1 | 0/1 | 1/1 | 0/1 | 0/1 | 1 |", report)
+            for private_value in (token, "0.99681", "0.74123", "TestFault"):
+                self.assertNotIn(private_value, report)

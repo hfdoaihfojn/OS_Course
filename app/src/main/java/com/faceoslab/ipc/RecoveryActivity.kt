@@ -26,10 +26,14 @@ class RecoveryActivity : ComponentActivity() {
     private var started = 0L
     private var timeout: Runnable? = null
     private var cleanupMessage = ""
+    private var readings = RecoveryReadings()
+    private var mode = ProbeMode.VERIFY
     private lateinit var status: TextView
     private lateinit var log: TextView
     private lateinit var connect: Button
     private lateinit var fault: Button
+    private lateinit var slow: Button
+    private lateinit var repeatProbe: Button
     private lateinit var cleanup: Button
     private val lines = ArrayDeque<String>()
 
@@ -52,10 +56,16 @@ class RecoveryActivity : ComponentActivity() {
         content.addView(TextView(this).apply { setText(com.faceoslab.R.string.ipc_model_recovery_scope) })
         status = TextView(this).also { content.addView(it) }
         connect = button("连接并验证三模型") {
-            if (cycle.start()) { started = SystemClock.elapsedRealtime(); bindEpoch() }
+            if (cycle.start()) { lines.clear(); started = SystemClock.elapsedRealtime(); bindEpoch() }
+        }
+        repeatProbe = button("再运行一次固定输入") {
+            if (cycle.verifyAgain()) { submit(ProbeMode.VERIFY); render() }
         }
         fault = button("模拟推理服务意外退出") {
-            if (cycle.inject()) { submit(true); render() }
+            if (cycle.inject()) { submit(ProbeMode.EXIT); render() }
+        }
+        slow = button("模拟请求超时") {
+            if (cycle.inject()) { submit(ProbeMode.SLOW); render() }
         }
         cleanup = button("重试旧会话清理") { gateway?.retryRecoveryCleanup() }
         button("返回") { finish() }
@@ -68,6 +78,7 @@ class RecoveryActivity : ComponentActivity() {
         val tag = cycle.epoch
         remotePid = null
         request = null
+        readings = RecoveryReadings()
         cleanupMessage = ""
         val owner = WeakReference(this)
         val handler = main
@@ -90,12 +101,13 @@ class RecoveryActivity : ComponentActivity() {
         }.also { main.postDelayed(it, ms) }
     }
     private fun cancelWatch() { timeout?.let(main::removeCallbacks); timeout = null }
-    private fun submit(exit: Boolean) {
-        request = gateway?.submitRecoveryProbe(exit)
+    private fun submit(probe: ProbeMode) {
+        mode = probe
+        request = gateway?.submitRecoveryProbe(probe)
         if (request == null) {
             cycle.fail(cycle.epoch, "推理服务已不可用")
             drain()
-        } else watch(45_000, if (exit) "等待服务退出通知超时" else "三模型预热或释放超时")
+        } else watch(45_000, if (probe == ProbeMode.EXIT) "等待服务退出通知超时" else "三模型结果或释放凭据等待超时")
     }
     private fun drain() {
         if (cycle.phase != Phase.DRAINING) return
@@ -117,11 +129,14 @@ class RecoveryActivity : ComponentActivity() {
             "REMOTE_READY" -> { remotePid = row["remote_pid"] as? Int; append("服务握手 · PID $remotePid") }
             "REMOTE_REGISTERED" -> if (cycle.registered(tag)) {
                 append("共享槽就绪，开始三模型固定输入")
-                submit(false)
+                submit(ProbeMode.VERIFY)
             }
+            "SENT" -> if (id != null) readings.dispatch(id, row.getValue("sent_ns") as Long)
+            "REMOTE_ACCEPTED" -> if (id != null) readings.accept(id, row.getValue("remote_ns") as Long)
             "REMOTE_RUN_START" -> append("请求 $id 开始 · 服务 PID ${row["remote_pid"]}")
             "REMOTE_MODELS_LOADED" -> if (id == request && cycle.phase == Phase.WARMING) append("三模型已加载 · 请求 $id")
             "PROBE_OUTPUT" -> if (id == request && cycle.phase == Phase.WARMING) {
+                readings.output(checkNotNull(id), row.getValue("remote_ns") as Long, row.getValue("received_ns") as Long)
                 val fields = runCatching {
                     val json = JSONObject(row["digest"] as String)
                     json.keys().asSequence().associateWith { json.get(it).toString() }
@@ -129,6 +144,17 @@ class RecoveryActivity : ComponentActivity() {
                 cycle.output(tag, RecoveryFixture.matches(fields))
                 drain()
             }
+            "TIMEOUT" -> if (id != null && id == request) {
+                readings.timeout(id)
+                append("请求 $id 超时，等待共享槽释放")
+                cycle.fail(tag, "请求 $id 超时（TIMEOUT）")
+                drain()
+            }
+            "LATE_PROBE_RESULT" -> if (id != null && id == request) {
+                readings.lateResult(id)
+                append("请求 $id 迟到结果已丢弃")
+            }
+            "LOCAL_CLOSED" -> append("旧槽本地映射和描述符已关闭")
             "PHYSICAL_RELEASED" -> if (id == request && cycle.phase == Phase.WARMING) {
                 cycle.released(tag)
                 if (cycle.phase == Phase.READY) { cancelWatch(); append("请求 $id 输出已核对，槽已释放") }
@@ -141,7 +167,7 @@ class RecoveryActivity : ComponentActivity() {
             }
             "BIND_FAILED","NULL_BINDING","HELLO_FAILED","REGISTER_FAILED","REGISTER_REJECTED_RELEASED",
             "REMOTE_REGISTER_REJECTED_RELEASED","REMOTE_REGISTER_REJECTED_UNCONFIRMED","FAILED_RUN",
-            "FAILED_EXECUTOR","FAILED_NO_RESULT","REJECTED","TIMEOUT","TRANSPORT_UNCONFIRMED" -> {
+            "FAILED_EXECUTOR","FAILED_NO_RESULT","REJECTED","TRANSPORT_UNCONFIRMED" -> {
                 cycle.fail(tag, "推理请求或连接失败（$state）")
                 drain()
             }
@@ -175,18 +201,23 @@ class RecoveryActivity : ComponentActivity() {
         val state = when (cycle.phase) {
             Phase.IDLE -> "等待连接"
             Phase.CONNECTING -> "正在连接推理服务"
-            Phase.WARMING -> "正在加载模型并验证固定输入"
+            Phase.WARMING -> "正在运行三模型并验证固定输入"
             Phase.READY -> if (cycle.retries == 0) "三模型推理已就绪" else "重连成功，三模型输出已核对"
-            Phase.INJECTING -> "已提交故障请求，等待服务退出"
+            Phase.INJECTING -> if (mode == ProbeMode.SLOW) "超时实验：请求期限 100 ms，服务端等待 500 ms" else "已提交故障请求，等待服务退出"
             Phase.DRAINING -> "正在收回旧会话"
             Phase.BACKOFF -> "等待第 ${cycle.retries} 次自动重连"
             Phase.STOPPED -> "已停止，可手动重新连接"
         }
+        fun ms(ns:Long?) = ns?.let{java.lang.String.format(java.util.Locale.ROOT,"%.2f ms",it/1_000_000.0)} ?: "—"
         status.text = listOf(state, "主 PID ${Process.myPid()} · 服务 PID ${remotePid ?: "—"} · 第 ${cycle.epoch} 代",
+            "本代已发送 ${readings.sent} · 按期返回 ${readings.returned} · 超时 ${readings.timeouts} · 迟到丢弃 ${readings.late}",
+            "请求 ${readings.id.takeIf { it > 0 } ?: "—"} · 发送至接纳 ${ms(readings.acceptNs)} · 结果回传 ${ms(readings.replyNs)} · 往返 ${ms(readings.totalNs)}",
             cycle.failure.takeIf { it.isNotEmpty() }?.let { "最近异常：$it" }.orEmpty(),
             cleanupMessage).filter { it.isNotBlank() }.joinToString("\n")
         connect.isEnabled = cycle.phase == Phase.IDLE || cycle.phase == Phase.STOPPED
         fault.isEnabled = cycle.phase == Phase.READY
+        slow.isEnabled = fault.isEnabled
+        repeatProbe.isEnabled = fault.isEnabled
         cleanup.visibility = if (cycle.phase == Phase.DRAINING && cleanupMessage.isNotEmpty())
             android.view.View.VISIBLE else android.view.View.GONE
     }
@@ -196,5 +227,9 @@ class RecoveryActivity : ComponentActivity() {
         gateway?.close()
         render()
         super.onStop()
+    }
+    override fun onStart() {
+        super.onStart()
+        if (cycle.phase == Phase.DRAINING) drain()
     }
 }

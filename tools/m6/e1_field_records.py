@@ -4,6 +4,7 @@ import json
 import math
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from uuid import UUID
@@ -81,7 +82,7 @@ def pull(adb):
         record = json.loads(data)
         validate(record,name)
         if record["reason"] == "STARTED":
-            print("unfinished",name)
+            print("unfinished",name,file=sys.stderr)
             continue
         path = PRIVATE / name
         if path.exists():
@@ -138,9 +139,16 @@ def group_summary(attempts):
         outcomes = {flag: sum(x[arm][flag] for x in items) for flag in flags}
         outcomes["neither_live_nor_attack"] = sum(
             not (x[arm]["ever_stable_live"] or x[arm]["ever_attack"]) for x in items)
+        outcomes["both_live_and_attack"] = sum(x[arm]["ever_stable_live"] and x[arm]["ever_attack"] for x in items)
         result[arm] = {"frame_states": dict(states), "attempt_outcomes": outcomes}
 
     pairs = [row for r in complete for row in r["rows"] if "error" not in row]
+    counts = [(row["off"]["faces"], row["on"]["faces"]) for row in pairs]
+    comparable = [(a, b) for a, b in counts if a is not None and b is not None]
+    result["known_face_counts"] = {
+        "pairs": len(comparable), "different": sum(a != b for a, b in comparable),
+        "unavailable": len(counts) - len(comparable),
+    }
     for field in ("pad", "cosine"):
         values = [(row["off"][field], row["on"][field]) for row in pairs]
         deltas = [abs(a - b) for a, b in values if a is not None and b is not None]
@@ -167,12 +175,67 @@ def grouped(directory):
     }
 
 
+def field_report(summary):
+    """Render only aggregate counts. A complete time window can still have no usable model decision."""
+    names = {"SELF": "本人真人", "UNKNOWN": "未注册真人", "SCREEN": "屏幕照片"}
+    groups = summary["groups"]
+    lines = ["# E1 同帧现场对照", ""]
+    if not groups:
+        return "\n".join(lines + ["尚无已导出的窗口。"])
+    for version in sorted({g["template_version"] for g in groups}):
+        batch = {g["scene"]: g for g in groups if g["template_version"] == version}
+        counts = {s: batch[s]["complete_attempts"] if s in batch else 0 for s in SCENES}
+        missing = [f"{names[s]}缺 {3-n} 次" for s, n in counts.items() if n < 3]
+        lines += [f"## 模板版本 {version}", "",
+                  "完整窗口进度：" + ("，".join(missing) if missing else "三场景均已取得至少三个完整窗口") + "。", "",
+                  "| 场景 | 完整／其他本地窗口 | 检测人数分歧／双侧有计数 | 缺人数的配对行 | 状态分歧／配对行 | 输入或配对错误行 |",
+                  "|---|---:|---:|---:|---:|---:|"]
+        for s in SCENES:
+            if s not in batch:
+                lines.append(f"| {names[s]} | 0／0 | — | — | — | — |")
+                continue
+            g = batch[s]
+            known = g["known_face_counts"]
+            other = sum(g["local_stop_reasons"].values()) - counts[s]
+            pairs = g["frames"] - g["row_errors"]
+            detection = f"{known['different']}/{known['pairs']}" if known["pairs"] else "—"
+            states = f"{g['state_disagreements']}/{pairs}" if pairs else "—"
+            lines.append(f"| {names[s]} | {counts[s]}／{other} | {detection} | "
+                         f"{known['unavailable']} | {states} | {g['row_errors']} |")
+        lines += ["", "| 场景 | 图优化 | 曾匹配 | 全窗未匹配 | 曾判未知 | 曾判真人 | 曾判攻击 | 两者均有 | 两者均无 | 模型错误帧 |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+        for s in SCENES:
+            n = counts[s]
+            if not n:
+                lines.append(f"| {names[s]} | 开／关 | — | — | — | — | — | — | — | — |")
+                continue
+            for arm, title in (("off", "关"), ("on", "开")):
+                a = batch[s][arm]
+                outcomes = a["attempt_outcomes"]
+                cells = [f"{outcomes['ever_matched']}/{n}", f"{n-outcomes['ever_matched']}/{n}"]
+                cells += [f"{outcomes[k]}/{n}" for k in ("ever_unknown","ever_stable_live","ever_attack",
+                                                          "both_live_and_attack","neither_live_nor_attack")]
+                lines.append(f"| {names[s]} | {title} | " + " | ".join(cells) +
+                             f" | {a['frame_states'].get('MODEL_ERROR', 0)} |")
+        lines.append("")
+    lines += ["身份与活体以完整 15 秒尝试为分母。一次尝试中出现过相应状态即计一次；同一次可同时进入多列。",
+              "本人组匹配表示曾认出本人；未注册者组匹配表示曾误接，屏幕组匹配表示曾接受照片身份。"
+              "曾判未知与全窗未能匹配分别解释；证据不足或未检出也可能导致全窗未匹配。"
+              "检测人数只比较两侧都有计数的帧，状态比较包含模型错误状态。缺测显示为破折号。"]
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--pull",action="store_true")
     cli.add_argument("--adb",default="adb")
-    cli.add_argument("--grouped", action="store_true", help="aggregate local receipts by scene and template version")
+    output = cli.add_mutually_exclusive_group()
+    output.add_argument("--grouped", action="store_true", help="aggregate local receipts by scene and template version")
+    output.add_argument("--report", action="store_true", help="print an anonymous Markdown comparison with window counts")
     args = cli.parse_args()
     if args.pull:
         pull(args.adb)
-    print(json.dumps(grouped(PRIVATE) if args.grouped else summarize(PRIVATE),ensure_ascii=False,indent=2))
+    if args.report:
+        print(field_report(grouped(PRIVATE)))
+    else:
+        print(json.dumps(grouped(PRIVATE) if args.grouped else summarize(PRIVATE),ensure_ascii=False,indent=2))

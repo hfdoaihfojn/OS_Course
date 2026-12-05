@@ -45,7 +45,8 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  private var remote:ISlotControl?=null
  private var watched:IBinder?=null
  private var deathNotice:IBinder.DeathRecipient?=null
- private var exitRequest:Long?=null
+ private var probeMode=ProbeMode.VERIFY
+ private var probeDeadline:ProbeDeadline?=null
  private var connection:ServiceConnection?=null
  private var binding=false
  private var bound=false
@@ -137,9 +138,17 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
     val sent=SystemClock.elapsedRealtimeNanos()
     record(mapOf("state" to "SENT","request" to work.id,"slot" to work.slot,"generation" to work.generation,"sent_ns" to sent,"write_start_ns" to writeStart,"length" to work.data.size))
     // Install before the call: local test endpoints may callback synchronously.
-    scheduled[work.id]=timer.schedule({synchronized(lock){scheduled.remove(work.id);ledger.terminal(work.id,work.slot,work.generation,"TIMEOUT")}},timeoutMs,TimeUnit.MILLISECONDS)
-    val format=when { recovery && exitRequest==work.id -> RgbSlot.EXIT_AT_RUN; rgb -> "RGB888"; else -> "BYTES" }
-    remote!!.readSlot(session,work.id,work.slot,work.generation,format,work.width,work.height,work.data.size,delayMs,sent)
+    val slow=recovery && probeMode==ProbeMode.SLOW
+    val budget=if(slow)100L else timeoutMs
+    val deadline=if(recovery) ProbeDeadline(work.id,sent,budget) else null
+    probeDeadline=deadline
+    scheduled[work.id]=timer.schedule({synchronized(lock){
+     scheduled.remove(work.id)
+     if(deadline!=null)deadline.timeout{ledger.terminal(work.id,work.slot,work.generation,"TIMEOUT")}
+     else ledger.terminal(work.id,work.slot,work.generation,"TIMEOUT")
+    }},budget,TimeUnit.MILLISECONDS)
+    val format=when { recovery && probeMode==ProbeMode.EXIT -> RgbSlot.EXIT_AT_RUN; rgb -> "RGB888"; else -> "BYTES" }
+    remote!!.readSlot(session,work.id,work.slot,work.generation,format,work.width,work.height,work.data.size,if(slow)500 else delayMs,sent)
    }catch(_:Exception){ledger.terminal(work.id,work.slot,work.generation,"SEND_FAILED");failConnection("TRANSPORT_UNCONFIRMED");return}
   }
  }}
@@ -228,19 +237,22 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
      stageDigest=phases.toString()
     }
    }
+   val received=if(recovery)SystemClock.elapsedRealtimeNanos() else 0L
    record(timing+mapOf("state" to "REMOTE_$name","request" to id,"slot" to slot,"generation" to g,"remote_ns" to time,"remote_pid" to pid,"remote_tid" to tid,"sent_ns" to sent,"digest" to stageDigest,"mappings" to maps))
    when(name){
     "REGISTERED"->{if(local.registered || local.releaseConfirmed)return;local.registered=true;if(closing)advanceClose()else wake()}
     "REGISTER_REJECTED_RELEASED"->{if(id!=0L || local.registered || local.releaseConfirmed || maps!=0)return;local.releaseConfirmed=true;cleanup(slot);close()}
     "RESULT","FAILED_RUN","FAILED_EXECUTOR","REJECTED"->{
+     val deadline=probeDeadline?.takeIf{it.request==id}
+     if(deadline!=null && deadline.expired(id,received))deadline.timeout{ledger.terminal(id,slot,g,"TIMEOUT")}
      if(ledger.terminal(id,slot,g,name)){
       scheduled.remove(id)?.cancel(false)
-      if(recovery && name=="RESULT")record(mapOf("state" to "PROBE_OUTPUT","request" to id,"digest" to stageDigest))
+      if(recovery && name=="RESULT")record(mapOf("state" to "PROBE_OUTPUT","request" to id,"digest" to stageDigest,"remote_ns" to time,"received_ns" to received))
       if(camera && name=="RESULT")ledger.frame(id,slot,g)?.let { frame ->
        record(mapOf("state" to "CAMERA_RESULT","request" to id,"camera_session" to frame.cameraSession,
         "epoch" to frame.epoch,"frame" to frame.id,"sensor_ns" to frame.sensorNs,"generation" to g,"slot" to slot,"summary" to (digest?:"")))
       }
-     }
+     }else if(deadline?.timedOut==true && name=="RESULT")record(mapOf("state" to "LATE_PROBE_RESULT","request" to id))
     }
     "RELEASED"->{if(!dropReleaseForTest && ledger.released(id,slot,g)){scheduled.remove(id)?.cancel(false);wake()}}
     "CLOSED"->{
@@ -304,11 +316,11 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   require(RgbSlot.valid(width,height,data.size))
   val id=ledger.offer(data,width,height);wake();return id
  }
- internal fun submitRecoveryProbe(exitAtRun:Boolean):Long?=synchronized(lock){
+ internal fun submitRecoveryProbe(mode:ProbeMode):Long?=synchronized(lock){
   check(recovery)
-  if(!isReady())return@synchronized null
+  if(!isReady() || ledger.snapshot().physical!=0 || ledger.snapshot().queued!=0)return@synchronized null
   val id=ledger.offer(RecoveryFixture.rgb,RecoveryFixture.WIDTH,RecoveryFixture.HEIGHT)
-  if(exitAtRun)exitRequest=id
+  probeMode=mode
   wake()
   id
  }

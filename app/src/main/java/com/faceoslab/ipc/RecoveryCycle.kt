@@ -32,6 +32,12 @@ internal class RecoveryCycle {
         phase = Phase.INJECTING
         return true
     }
+    fun verifyAgain(): Boolean {
+        if (phase != Phase.READY) return false
+        outputChecked = false
+        phase = Phase.WARMING
+        return true
+    }
     fun output(tag: Long, matches: Boolean) {
         if (tag != epoch || phase != Phase.WARMING) return
         if (matches) outputChecked = true else fail(tag, "三模型输出与 K90 固定参考不同", false)
