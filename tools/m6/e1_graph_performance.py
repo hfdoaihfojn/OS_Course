@@ -62,10 +62,20 @@ def collect(args):
     for index, arm in enumerate(ORDER, 1):
         if index > 1:
             time.sleep(5)
-        token = str(uuid.uuid4())
         name = f"round-{index:02}"
-        text = adb("shell", "am", "instrument", "-w", "-e", "class", CLASS, "-e", "e1_perf_round",
-                   str(index), "-e", "e1_token", token, PKG + ".test/androidx.test.runner.AndroidJUnitRunner")
+        for attempt in range(1, 4):
+            token = str(uuid.uuid4())
+            text = adb("shell", "am", "instrument", "-w", "-e", "class", CLASS, "-e", "e1_perf_round",
+                       str(index), "-e", "e1_token", token, PKG + ".test/androidx.test.runner.AndroidJUnitRunner")
+            # Line 111 of the frozen d50c2b4 test is the foreground gate before createSession.
+            pre_timer_failure = (test_sha == "6d36b14959375ce0cd3251f080c600885ae31b456ec33440a1500eae505eb559" and
+                                 "FAILURES!!!" in text and
+                                 "E1GraphPerformanceTest.kt:111)" in text)
+            if not pre_timer_failure:
+                break
+            (folder / f"{name}-preparation-{attempt}.txt").write_text(token + "\n" + text + "\n", encoding="utf8")
+            if attempt < 3:
+                time.sleep(5)
         (folder / (name + ".txt")).write_text(text + "\n", encoding="utf8")
         check("OK (1 test)" in text and "FAILURES" not in text, name + " instrumentation")
         raw = adb("exec-out", "run-as", PKG, "cat", f"files/e1-perf-{token}.json")
