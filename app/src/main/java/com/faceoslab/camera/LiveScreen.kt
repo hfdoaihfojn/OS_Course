@@ -41,6 +41,24 @@ class LiveScreen:ComponentActivity(){
  private var business:com.faceoslab.identity.BusinessPipeline?=null
  private var businessText:String?=null
  private val classroom by lazy { intent.getBooleanExtra(com.faceoslab.identity.ClassroomDemo.EXTRA,false) }
+ @Volatile private var monitor:ClassroomMonitor?=null
+ private var monitorButton:Button?=null
+ private var monitorScroll:ScrollView?=null
+ private var monitorText:TextView?=null
+ private val refreshMonitor=object:Runnable {
+  override fun run(){
+   val current=monitor?:return
+   monitorText?.text=current.text(busy.get())
+   main.postDelayed(this,500)
+  }
+ }
+ private fun closeMonitor(){
+  monitor=null
+  main.removeCallbacks(refreshMonitor)
+  monitorText?.text=""
+  monitorScroll?.visibility=View.GONE
+  monitorButton?.text="系统状态"
+ }
  private var waitingForSave:Long?=null
  private val scoreCapture=com.faceoslab.identity.ScoreCapture()
  private var captureAttempt:String?=null
@@ -75,7 +93,30 @@ class LiveScreen:ComponentActivity(){
  private fun event(id:Long,name:String){M3TestHooks.event?.invoke(session,id,name);android.util.Log.i("FaceOSFrame","session=$session frameId=$id requestId=$id event=$name ns=${SystemClock.elapsedRealtimeNanos()} generation=${generation.get()} pid=${android.os.Process.myPid()} tid=${android.os.Process.myTid()}")}
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};status=TextView(this).apply{text="仅本地实时检测，不保存图像。准备模型…"};layout.addView(status)
-  layout.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
+  val actions=LinearLayout(this)
+  layout.addView(actions)
+  actions.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
+  if(classroom){
+   monitorButton=Button(this).apply {
+    text="系统状态"
+    setOnClickListener {
+     if(monitor==null){
+      monitor=ClassroomMonitor()
+      text="收起系统状态"
+      monitorScroll?.visibility=View.VISIBLE
+      refreshMonitor.run()
+     }else closeMonitor()
+    }
+   }
+   actions.addView(monitorButton)
+   val info=TextView(this).apply { textSize=13f }
+   monitorText=info
+   // Bound the viewport instead of the text so all rows remain reachable at large font sizes.
+   val panel=ScrollView(this).apply { addView(info); visibility=View.GONE }
+   layout.addView(panel,LinearLayout.LayoutParams(-1,(104*resources.displayMetrics.density).toInt()))
+   monitorScroll=panel
+   if(intent.getBooleanExtra(com.faceoslab.identity.ClassroomDemo.SHOW_MONITOR,false))monitorButton?.performClick()
+  }
   if(intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="开始/重新采样3帧";setOnClickListener{if(!ready){status.text="正在准备模型，请稍候再开始";return@setOnClickListener};business?.enrollment?.arm();waitingForSave=null;reviewing=false;status.text=if(classroom)"请保持本人单独入镜，正在核验活体" else "请保持本人单独入镜，采样不代表活体通过"}})
   if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
    captureStatus=TextView(this).apply{text="分数采集未开启"};layout.addView(captureStatus)
@@ -100,7 +141,7 @@ class LiveScreen:ComponentActivity(){
   val frame=FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay);layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
   androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(layout){v,insets->val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());val margin=(16*resources.displayMetrics.density).toInt();v.setPadding(bars.left+margin,bars.top,bars.right+margin,bars.bottom);insets}
   androidx.core.view.ViewCompat.requestApplyInsets(layout)
-  orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
+  orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){closeMonitor();generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
   try { modelStarts++;event(0,"MODEL_START");inference.execute {
    try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);if(intent.getBooleanExtra("m4",false))business=if(classroom)com.faceoslab.identity.BusinessPipeline.classroom(this) else com.faceoslab.identity.BusinessPipeline(this);ready=true;event(0,"MODEL_READY")
@@ -108,7 +149,7 @@ class LiveScreen:ComponentActivity(){
    } catch(e:Exception) { modelFailure="模型加载失败，请关闭后重试";event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults()} } }
   }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure="模型任务不可用，请关闭后重试";event(0,"MODEL_REJECTED");clearResults() }
  }
- private fun clearResults(){businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;waitingForSave=null;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
+ private fun clearResults(){monitor?.invalidateFrame();businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;waitingForSave=null;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
   event(0,"BIND_ELIGIBLE");if(M3TestHooks.suppressCamera)return
@@ -132,8 +173,13 @@ class LiveScreen:ComponentActivity(){
   }catch(e:Exception){if(bindEpoch==epoch){unbindOwned();clearResults();status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED_${e.javaClass.simpleName}")}}
  }
  internal fun consume(image:ImageProxy){val scoreToken=scoreCapture.token();val captureConfig=business?.policyVersion() ?: "unconfigured";val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
+  val observation=monitor
   val release=FrameRelease{image.close()}
-  if(!active||!alive.get()||!busy.compareAndSet(false,true)){val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
+  val accepting=active && alive.get()
+  if(!accepting || !busy.compareAndSet(false,true)){
+   if(accepting)observation?.dropBusy()
+   val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
+  val measured=observation?.admit(id)
   if(scoreToken!=null)scoreCapture.begin(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"PENDING",configVersion=captureConfig))
   try{val start=SystemClock.elapsedRealtimeNanos();val rotation=image.imageInfo.rotationDegrees
    // Shared viewport crop, rotated upright; source transform uses identical cropped coordinates.
@@ -141,7 +187,7 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->event(id,stage)}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};if(measured!=null)measured.inferenceTid=android.os.Process.myTid();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
@@ -155,6 +201,7 @@ class LiveScreen:ComponentActivity(){
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
       updateBusiness(decision,epoch,business)
       showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000,detectorMs)
+      if(measured!=null)observation.publish(measured,detectorMs)
      }
     }
    }catch(e:Exception){business?.reset();if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
@@ -249,7 +296,7 @@ class LiveScreen:ComponentActivity(){
  }
 
  override fun onStart(){super.onStart();active=true;clearResults();if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)status.text="未授权相机，请返回实时页申请";orientation?.enable();event(0,"START");if(ready)preview.post{bind()}}
- override fun onStop(){stopScoreCapture("PAGE_STOP");generation.incrementAndGet();orientation?.disable();active=false;unbindOwned();clearResults();event(0,"STOP");super.onStop()}
+ override fun onStop(){closeMonitor();stopScoreCapture("PAGE_STOP");generation.incrementAndGet();orientation?.disable();active=false;unbindOwned();clearResults();event(0,"STOP");super.onStop()}
  override fun onDestroy(){alive.set(false);active=false;generation.incrementAndGet();unbindOwned();analysis.shutdown();scoreWriter.shutdown()
   try {inference.execute{closeModel()}} catch(e:java.util.concurrent.RejectedExecutionException){
    event(0,"CLOSE_QUEUE_REJECTED")

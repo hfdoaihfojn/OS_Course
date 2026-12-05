@@ -19,11 +19,28 @@ class M4ClassroomTest {
             IdentityRepository.isolated(context, database).use { repo ->
                 ScrfdDetector(context).use { detector ->
                     BusinessPipeline.classroom(context, repo).use { pipeline ->
-                        repeat(3) {
+                        val monitor = com.faceoslab.camera.ClassroomMonitor()
+                        val blank = Rgb(320, 240, ByteArray(image.bytes.size))
+                        for ((index, input) in listOf(image, image, image, blank).withIndex()) {
+                            val sample = monitor.admit(index.toLong())
+                            sample.inferenceTid = android.os.Process.myTid()
                             val stages = mutableListOf<String>()
-                            val frame = com.faceoslab.camera.evaluateDetectedFrame(image, detector, pipeline,
-                                1, false, android.os.SystemClock::elapsedRealtime, stages::add)
+                            val frame = com.faceoslab.camera.evaluateDetectedFrame(input, detector, pipeline,
+                                1, false, android.os.SystemClock::elapsedRealtime) { stage ->
+                                sample.stage(stage)
+                                stages.add(stage)
+                            }
+                            monitor.publish(sample, frame.detectorMs)
+                            if (input === blank) {
+                                assertTrue(frame.faces.isEmpty())
+                                assertNull(sample.padMs)
+                                assertNull(sample.embedMs)
+                                assertTrue(monitor.text(false).contains("活体 未执行 · 特征 未执行"))
+                                continue
+                            }
                             assertEquals(1, frame.faces.size)
+                            assertTrue(checkNotNull(sample.padMs) >= 0)
+                            assertTrue(checkNotNull(sample.embedMs) >= 0)
                             assertTrue(frame.detectorMs >= 0)
                             assertEquals(listOf("M4_PAD_START","M4_PAD_END","M4_EMBED_START","M4_EMBED_END"),
                                 stages.filter { stage -> stage.startsWith("M4_") })

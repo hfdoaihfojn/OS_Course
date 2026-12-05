@@ -1,0 +1,79 @@
+package com.faceoslab.camera
+
+import android.os.Process
+import android.os.SystemClock
+import java.util.Locale
+
+/** One observation window per open panel. Only completed UI updates publish stage timings. */
+internal class ClassroomMonitor {
+    private val started = SystemClock.elapsedRealtime()
+    private var lastSample = started
+    private var lastCpu = Process.getElapsedCpuTime()
+    private var admitted = 0L
+    private var droppedBusy = 0L
+    private var applied = 0L
+    private var last: Frame? = null
+    private var appliedAt = 0L
+    private var detectedMs = 0L
+
+    class Frame(val id: Long, val cameraTid: Int) {
+        var inferenceTid = 0
+        var padMs: Long? = null
+            private set
+        var embedMs: Long? = null
+            private set
+        private var padStart = 0L
+        private var embedStart = 0L
+
+        fun stage(name: String) {
+            when (name) {
+                "M4_PAD_START" -> padStart = SystemClock.elapsedRealtimeNanos()
+                "M4_PAD_END" -> padMs = (SystemClock.elapsedRealtimeNanos() - padStart) / 1_000_000
+                "M4_EMBED_START" -> embedStart = SystemClock.elapsedRealtimeNanos()
+                "M4_EMBED_END" -> embedMs = (SystemClock.elapsedRealtimeNanos() - embedStart) / 1_000_000
+            }
+        }
+    }
+
+    @Synchronized fun admit(id: Long): Frame {
+        admitted++
+        return Frame(id, Process.myTid())
+    }
+
+    @Synchronized fun dropBusy() { droppedBusy++ }
+
+    @Synchronized fun publish(frame: Frame, detectorMs: Long) {
+        applied++
+        last = frame
+        detectedMs = detectorMs
+        appliedAt = SystemClock.elapsedRealtime()
+    }
+
+    @Synchronized fun invalidateFrame() { last = null }
+
+    /** Called on the UI thread at 2 Hz, only while the panel is visible. */
+    @Synchronized fun text(occupied: Boolean): String {
+        val now = SystemClock.elapsedRealtime()
+        val cpu = Process.getElapsedCpuTime()
+        val interval = now - lastSample
+        val cpuText = if (interval > 0) "${(cpu - lastCpu) * 100 / interval}%" else "采样中"
+        lastSample = now
+        lastCpu = cpu
+        val runtime = Runtime.getRuntime()
+        val heapMiB = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+        val fps = if (now > started) String.format(Locale.ROOT, "%.1f", applied * 1000.0 / (now - started)) else "—"
+        return buildString {
+            append("课堂单进程  PID ${Process.myPid()} · UI TID ${Process.myTid()}\n")
+            append("准入 $admitted · 忙丢弃 $droppedBusy · 已应用 $applied · 占用 ${if (occupied) 1 else 0}/1\n")
+            append("开窗平均 $fps 结果/秒 · 进程 CPU $cpuText · Java 堆 $heapMiB MiB\n")
+            val f = last
+            if (f == null) append("等待可显示的帧")
+            else {
+                append("最近应用帧 ${f.id}（${now-appliedAt} ms 前）· 分析 TID ${f.cameraTid} · 推理 TID ${f.inferenceTid}\n")
+                append("检测 $detectedMs ms · 活体 ${duration(f.padMs)} · 特征 ${duration(f.embedMs)}")
+            }
+        }
+    }
+
+    private fun duration(ms: Long?) = ms?.let { "$it ms" } ?: "未执行"
+}

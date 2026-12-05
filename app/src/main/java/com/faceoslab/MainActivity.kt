@@ -163,7 +163,18 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)) }) { Text("管理本地模板") }
                 }
                 2 -> {
-                    item { InfoCard("当前进程", "主进程 PID：${Process.myPid()}\n主线程 TID：$mainTid\nAI 服务：未接入\nCPU / PSS / 队列 / 推理耗时：未采集") }
+                    item { InfoCard("当前进程", "主进程 PID：${Process.myPid()}\n主线程 TID：$mainTid") }
+                    if (classroomAvailable) {
+                        item {
+                            Button(onClick = {
+                                activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java)
+                                    .putExtra("m4", true)
+                                    .putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)
+                                    .putExtra(com.faceoslab.identity.ClassroomDemo.SHOW_MONITOR, true))
+                            }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("打开前摄与课堂系统状态") }
+                            if (permissionState != CameraPermissionState.GRANTED) Text("请先在实时页授权前摄")
+                        }
+                    }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(onClick = { refresh++ }, enabled = !collecting) { Text(if (collecting) "采集中" else "刷新摘要") }
@@ -186,8 +197,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     item { InfoCard("确定性协议测试", "仅验证AIDL小请求；不运行人脸模型，不代表性能或准确率验收。") }
                 }
                 4 -> {
-                    item { InfoCard("当前能力", "已实现设备摘要、前摄 SCRFD 检测与基础事件日志。M5a提供独立确定性AIDL测试；Semaphore及完整Perfetto实验尚未接入。") }
-                    item { InfoCard("下一阶段入口", "M4真实标定与正式业务待验；M5a已获有条件关闭；当前开展M5b合成共享内存测试，M5c/M5d未授权。") }
+                    item { InfoCard("运行诊断", "课堂前摄页可查看单进程线程与阶段耗时。实验页提供独立的双进程 AIDL 通信测试。") }
                     item { OutlinedButton(onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出设备摘要") } }
                 }
             }

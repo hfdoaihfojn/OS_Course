@@ -8,6 +8,7 @@ import org.json.JSONObject
 
 internal object ClassroomDemo {
     const val EXTRA = "classroom_single_identity"
+    const val SHOW_MONITOR = "show_classroom_monitor"
 
     fun supported(context: Context) = context.packageName == "com.faceoslab" &&
         Build.MODEL == "25102RKBEC" && Build.VERSION.RELEASE == "17" &&
