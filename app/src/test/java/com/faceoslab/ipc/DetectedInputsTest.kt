@@ -25,6 +25,12 @@ class DetectedInputsTest {
         assertEquals("THREE_MODELS_RAN",result.status)
         assertEquals(0f,output[0],0f)
     }
+    @Test fun distortedFivePointsRejectBeforeDownstream() {
+        val distorted=points.copyOf().also { it[0]+=80f }
+        assertTrue(FaceAlignment.fit(distorted).rmse>5.0)
+        val result=detectedInputs(image,listOf(face.copy(points=distorted))){_,_->error("downstream ran")}
+        assertEquals("POOR_GEOMETRY",result.status)
+    }
     @Test fun emptyAmbiguousOrTinySkipsDownstream() {
         fun classify(faces:List<Face>)=detectedInputs(image,faces){_,_->error("unexpected inference")}.status
         assertEquals("NO_FACE",classify(emptyList()))

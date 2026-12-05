@@ -101,6 +101,46 @@ class CameraIpcTest {
         ledger.released(work.id,work.slot,work.generation)
     }
 
+    @Test fun wallConfigurationPreflight() {
+        require(InstrumentationRegistry.getArguments().getString("wallReady")=="yes")
+        activity().use { page ->
+            repeat(2) {
+                val journal=TrialJournal(File(ctx.filesDir,"preflight-"+java.util.UUID.randomUUID()))
+                val stop=java.util.concurrent.atomic.AtomicReference<String?>()
+                val good=java.util.concurrent.atomic.AtomicInteger()
+                lateinit var gateway:PoolGateway
+                try {
+                    page.onActivity { camera ->
+                        camera.startDiagnostic(proxyObserver={ row ->
+                            journal.add("proxy",row)
+                            if(row["close"]!="ok" || row["outcome"] !in setOf("SKIPPED","OFFERED","CLOSED"))
+                                stop.compareAndSet(null,row["outcome"].toString())
+                        },benchmarkMode="regular",exactPreflight=true){row ->
+                            val state=row["state"]
+                            journal.add(if(state=="MONITOR_SAMPLE") "sample" else "ledger",row)
+                            when(state){
+                                "CAMERA_RESULT" -> if(row["summary"]=="NO_FACE") good.incrementAndGet()
+                                    else stop.compareAndSet(null,row["summary"].toString())
+                                "TIMEOUT","FAILED_RUN","FAILED_EXECUTOR","DISCONNECTED","BINDING_DIED","TRANSPORT_UNCONFIRMED" ->
+                                    stop.compareAndSet(null,state.toString())
+                                "UNBOUND" -> if(good.get()<3)stop.compareAndSet(null,state.toString())
+                            }
+                        }
+                        gateway=checkNotNull(camera.activeGateway())
+                    }
+                    try {waitFor("three NO_FACE results or stop"){good.get()>=3 || stop.get()!=null}}
+                    finally {
+                        page.onActivity { it.stopDiagnostic("配置预检结束") }
+                        waitFor("physical cleanup"){gateway.workersShutdown() && gateway.localDescriptors()==0}
+                        page.page.analyzerBarrier().get(5,java.util.concurrent.TimeUnit.SECONDS)
+                    }
+                    check(stop.get()==null){stop.get().toString()}
+                    assertEquals(1,gateway.snapshot().physicalFree)
+                } finally {journal.close()}
+            }
+        }
+    }
+
     @Test fun formalCameraWindow() {
         val args=InstrumentationRegistry.getArguments()
         require(args.getString("wallReady")=="yes")

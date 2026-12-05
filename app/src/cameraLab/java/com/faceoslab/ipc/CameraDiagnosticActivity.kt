@@ -96,6 +96,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         proxyObserver:((Map<String,Any>)->Unit)? = null,
         syntheticOnly:Boolean=false,
         benchmarkMode:String?=null,
+        exactPreflight:Boolean=false,
         observe:(Map<String,Any>) -> Unit = {}
     ) {
         if(pool!=null)return
@@ -163,9 +164,12 @@ class CameraDiagnosticActivity : ComponentActivity() {
             controller=camera
             camera.cameraSelector=CameraSelector.DEFAULT_FRONT_CAMERA
             camera.setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
-            if(benchmarkMode!=null)camera.imageAnalysisTargetSize=CameraController.OutputSize(android.util.Size(640,480))
+            if(exactPreflight) {
+                camera.imageAnalysisResolutionSelector=androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                    .setResolutionFilter { sizes, _ -> sizes.filter { it.width==640 && it.height==480 } }.build()
+            } else if(benchmarkMode!=null)camera.imageAnalysisTargetSize=CameraController.OutputSize(android.util.Size(640,480))
             camera.imageAnalysisBackpressureStrategy=ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver) }
+            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver,exactPreflight) }
             preview.controller=camera
             camera.bindToLifecycle(this)
             val initialization=camera.initializationFuture
@@ -192,18 +196,27 @@ class CameraDiagnosticActivity : ComponentActivity() {
         uiSink?.invoke(e.filterKeys{it!="summary"}+mapOf("state" to "UI_APPLIED","ns" to android.os.SystemClock.elapsedRealtimeNanos(),"tid" to android.os.Process.myTid()))
     }
 
-    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?,proxyObserver:((Map<String,Any>)->Unit)?) {
+    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?,proxyObserver:((Map<String,Any>)->Unit)?,exactPreflight:Boolean) {
         val callbackNs=android.os.SystemClock.elapsedRealtimeNanos()
         val id=frames.incrementAndGet()
         var closeStatus="pending"
         var closeNs=0L
-        val rawW=image.width;val rawH=image.height;val angle=image.imageInfo.rotationDegrees
+        val details=mutableMapOf<String,Any>()
+        var rawW=0;var rawH=0;var angle=-1
         val release=FrameRelease {
             try { image.close();closeNs=android.os.SystemClock.elapsedRealtimeNanos();closeStatus="ok" }
             catch(e:Exception){closeStatus="failed";throw e}
         }
         var outcome="SKIPPED"
         try {
+            rawW=image.width;rawH=image.height;angle=image.imageInfo.rotationDegrees
+            if(exactPreflight){
+                val crop=image.cropRect
+                details.putAll(mapOf("format" to image.format,"crop" to listOf(crop.left,crop.top,crop.right,crop.bottom),
+                    "row_strides" to image.planes.map{it.rowStride},"pixel_strides" to image.planes.map{it.pixelStride},
+                    "capacity" to RgbSlot.CAPACITY,"camera_session" to session,"epoch" to epoch.get()))
+                if(rawW!=640 || rawH!=480){outcome="SIZE_MISMATCH";return}
+            }
             if(pool!==source || !source.isReady())return
             val degrees=image.imageInfo.rotationDegrees
             if(rotation!=degrees){rotation=degrees;epoch.incrementAndGet()}
@@ -217,6 +230,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
             val rgb=FrameTransformer.rgb(w,h,image.planes.map {
                 FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)
             },degrees,crop.left,crop.top)
+            if(exactPreflight)details.putAll(mapOf("epoch" to generation,"rgb_w" to rgb.width,"rgb_h" to rgb.height,"rgb_bytes" to rgb.bytes.size))
             val yuvEnd=android.os.SystemClock.elapsedRealtimeNanos()
             release.attempt()?.let { throw it }
             if(pool===source && epoch.get()==generation) {
@@ -227,7 +241,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         } catch(e:Exception){outcome="FAILED_"+e.javaClass.simpleName}
         finally {
             release.attempt()
-            proxyObserver?.invoke(mapOf("session" to source.session,"frame" to id,"outcome" to outcome,"close" to closeStatus,"callback_ns" to callbackNs,"close_ns" to closeNs,"raw_w" to rawW,"raw_h" to rawH,"rotation" to angle,"ns" to android.os.SystemClock.elapsedRealtimeNanos()))
+            proxyObserver?.invoke(details+mapOf("session" to source.session,"frame" to id,"outcome" to outcome,"close" to closeStatus,"callback_ns" to callbackNs,"close_ns" to closeNs,"raw_w" to rawW,"raw_h" to rawH,"rotation" to angle,"ns" to android.os.SystemClock.elapsedRealtimeNanos()))
             Log.i("FaceOSCameraIPC","proxy session=${source.session} frame=$id outcome=$outcome close=$closeStatus")
         }
     }

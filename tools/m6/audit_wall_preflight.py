@@ -1,0 +1,77 @@
+"""Verify a sealed non-formal wall preflight journal, without camera pixels."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+
+def need(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def geometry(row):
+    w, h = row["raw_w"], row["raw_h"]
+    need((w, h) == (640, 480), "negotiated resolution")
+    l, t, r, b = row["crop"]
+    need(0 <= l < r <= w and 0 <= t < b <= h, "crop")
+    angle = row["rotation"]
+    need(angle in (0, 90, 180, 270) and row["format"] == 35, "YUV format/rotation")
+    rows, pixels = row["row_strides"], row["pixel_strides"]
+    need(len(rows) == len(pixels) == 3 and all(x > 0 for x in rows + pixels), "strides")
+    dims = (r-l, b-t)
+    if angle in (90, 270):
+        dims = dims[::-1]
+    if "rgb_bytes" in row:
+        need(dims == (row["rgb_w"], row["rgb_h"]), "oriented RGB size")
+        need(row["rgb_bytes"] == dims[0]*dims[1]*3 <= row["capacity"] == 2764800, "RGB slot length")
+    return (w,h,angle,*row["crop"],*rows,*pixels)
+
+
+def audit(directory):
+    seal = json.loads((directory/"seal.json").read_bytes())
+    events = []
+    for name in ("events.jsonl", "samples.jsonl"):
+        data = (directory/name).read_bytes()
+        need(hashlib.sha256(data).hexdigest() == seal["sha256"][name], "journal SHA")
+        events.extend(map(json.loads, data.splitlines()))
+    need(sorted(e["record_seq"] for e in events) == list(range(1,seal["records"]+1)), "journal sequence")
+    sessions = {e["session"] for e in events}
+    need(len(sessions)==1, "gateway session")
+    def states(state):
+        return [e for e in events if e.get("state")==state]
+    def keyed(state):
+        rows=states(state)
+        mapped={e["request"]:e for e in rows}
+        need(len(rows)==len(mapped),state+" duplicate")
+        return mapped
+    proxies=[e for e in events if e["kind"]=="proxy"]
+    need(proxies and all(e["close"]=="ok" and e["outcome"] in ("SKIPPED","OFFERED","CLOSED") for e in proxies),"proxy close/outcome")
+    configs={geometry(e) for e in proxies}
+    need(len(configs)==1,"configuration changed")
+    byframe={e["frame"]:e for e in proxies}
+    need(len(byframe)==len(proxies),"duplicate frame")
+    offers=keyed("CAMERA_OFFER")
+    def binding(e):
+        return e["camera_session"], e["epoch"], e["frame"]
+    for e in offers.values():
+        p=byframe[e["frame"]]
+        need(binding(e)==binding(p) and p["outcome"]=="OFFERED" and (e["width"],e["height"])==(p["rgb_w"],p["rgb_h"]),"offer frame")
+    dispatched,remote,physical,sent=map(keyed,("DISPATCH","REMOTE_RELEASED","PHYSICAL_RELEASED","SENT"))
+    need(dispatched.keys()==remote.keys()==physical.keys()==sent.keys(),"physical ownership")
+    for i,e in dispatched.items():
+        chain=[e,sent[i],remote[i],physical[i]]
+        need(len({(v["slot"],v["generation"]) for v in chain})==1 and all(a["ns"]<=b["ns"] for a,b in zip(chain,chain[1:])),"release order")
+        need(sent[i]["length"]==byframe[offers[i]["frame"]]["rgb_bytes"],"sent length")
+    results=keyed("CAMERA_RESULT")
+    for i,e in results.items():
+        need(e["summary"]=="NO_FACE" and binding(e)==binding(offers[i]) and i in dispatched,"wall outcome/frame")
+    need(len(results)>=3 and len(states("REMOTE_CLOSED"))==len(states("UNBOUND"))==1,"results and close")
+    need(not any(states(s) for s in ("TIMEOUT","FAILED_RUN","FAILED_EXECUTOR","DISCONNECTED","BINDING_DIED","TRANSPORT_UNCONFIRMED")),"error")
+    return dict(session=sessions.pop(),config=list(configs.pop()),proxies=len(proxies),results=len(results),dispatch=len(dispatched),physical=len(physical),formal_samples=0)
+
+
+if __name__=="__main__":
+    reports=[audit(Path(d)) for d in sys.argv[1:]]
+    need(len(reports)==2 and reports[0]["session"]!=reports[1]["session"] and reports[0]["config"]==reports[1]["config"],"restart stability")
+    print(json.dumps(reports,indent=2))
