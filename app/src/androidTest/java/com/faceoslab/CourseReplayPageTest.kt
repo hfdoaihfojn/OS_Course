@@ -12,6 +12,7 @@ import org.junit.Test
 
 class CourseReplayPageTest {
     @Test fun packagedPageLoadsOfflineAndReturns() {
+        openClassroomHomeForTest()
         ActivityScenario.launch(CourseReplayActivity::class.java).use { scene ->
             var loaded = false
             val deadline = SystemClock.elapsedRealtime() + 10_000

@@ -23,6 +23,7 @@ class M5dServiceRecoveryTest {
     }
     private fun exercise(exit: Boolean) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("m5dFault") == "true")
+        openClassroomHomeForTest()
         val pid = Process.myPid()
         ActivityScenario.launch(RecoveryActivity::class.java).use { scene ->
             fun click(label: String) = scene.onActivity { page ->

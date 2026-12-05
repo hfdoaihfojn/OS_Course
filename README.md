@@ -6,7 +6,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 独立重建记录对应 `d8454c4`。课堂版最近在电脑上补了启动图标与诊断跟踪收尾。E1 三组现场数据已在手机原安装导出，九份回执逐份核验一致。[源码与模型重建](docs/course-delivery.md#从-git-源码构建普通版) · [K90 八项课堂核查顺序](docs/k90-classroom-check.md)
 
-等待 E1 第三组期间，电脑已补两项课堂功能。“实验 → K90 实验回放 → 丢旧帧还是丢新帧”增加相同分派机会下的队列积压对照；“推理服务退出与重连”在新会话验证成功后显示恢复耗时与前后服务 PID。回放可先在电脑阅读，新版应用待 K90 验证。[桌面回放](app/src/main/assets/course/replay.html) · [恢复指标口径](docs/acceptance-m5d.md#判据与边界)
+等待 E1 第三组期间，电脑已补两项课堂功能。“实验 → K90 实验回放 → 丢旧帧还是丢新帧”增加相同分派机会下的队列积压对照；“推理服务退出与重连”在新会话验证成功后显示恢复耗时与前后服务 PID。回放可先在电脑阅读，新版应用已在 K90 完成八项设备核查。[桌面回放](app/src/main/assets/course/replay.html) · [恢复指标口径](docs/acceptance-m5d.md#判据与边界)
 
 课程总报告初稿已将课堂识别、离线评价和系统对照放在同一份材料中。报告含两张由 K90 原始轨迹取得的 Perfetto 截图。[阅读版 PDF](docs/reports/course-report-draft.pdf) · [可编辑稿及证据链接](docs/reports/course-report-draft.md)
 
@@ -14,15 +14,15 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 电脑构建的课堂版在“前摄 → 系统状态”显示当前帧的任务进度，并按最近 120 个已应用结果汇总检测、活体、特征耗时。预览边缘的人脸检测分数使用带底色的标签。[现场核查口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查) · [屏幕照片未形成判定的一例](docs/evidence/m6/e1-field-k90/INDEX.md#一例屏幕照片为何没有判成攻击)
 
-普通 debug 包的“实验 → 推理服务退出与重连”支持重复运行固定输入，查看 IPC 计数与耗时，并分别模拟服务退出、请求超时。电脑端已实现，K90 验证安排在 E1 未注册者测完并导出后。[M5d 操作及验收口径](docs/acceptance-m5d.md) · [E1 三组匿名对照表](docs/evidence/m6/e1-field-k90/field-summary-3groups.md)
+普通 debug 包的“实验 → 推理服务退出与重连”支持重复运行固定输入，查看 IPC 计数与耗时，并分别模拟服务退出、请求超时。两种故障已分别在 K90 恢复，通知至验证恢复为 1321 ms 和 1535 ms（各一次）。[M5d 操作及验收口径](docs/acceptance-m5d.md) · [E1 三组匿名对照表](docs/evidence/m6/e1-field-k90/field-summary-3groups.md)
 
-新版普通包的“实时 → 单身份课堂演示”集中提供注册和前摄匹配。识别结论、同帧耗时与可展开的系统读数分区显示，横屏可并排观察预览和读数。该布局已在电脑构建，现场 K90 保留当前 E1 版本。[操作与待核查项](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
+新版普通包的“实时 → 单身份课堂演示”集中提供注册和前摄匹配。识别结论、同帧耗时与可展开的系统读数分区显示，横屏可并排观察预览和读数。该布局已在电脑构建，K90 已完成新版八项设备核查。[操作与待核查项](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
 
 课程提交物、从 Git 源码恢复三模型并构建普通 APK 的完整命令、工程贡献定位和背压实验图见[交付与复现指南](docs/course-delivery.md)。
 
-最新普通包可在身份页分别管理课堂库与研究库，系统页可查看主进程 PSS，课堂监控可看最近结果的 P50/P95 和窗口绘制超预算次数。新版待 K90 核查。[入口、指标与核查步骤](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
+最新普通包可在身份页分别管理课堂库与研究库，系统页可查看主进程 PSS，课堂监控可看最近结果的 P50/P95 和窗口绘制超预算次数。八项设备核查已在 K90 完成，手持操作和视觉精修另行核对。[入口、指标与核查步骤](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
 
-课堂前摄面板还可查看实际单许可信号量、忙丢弃率和同一帧从回调到界面应用的四段耗时。现场使用的 K90 仍保留原 E1 版本。[帧许可实现](app/src/main/java/com/faceoslab/camera/CameraFrameGate.kt) · [I/O 时序口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
+课堂前摄面板还可查看实际单许可信号量、忙丢弃率和同一帧从回调到界面应用的四段耗时。新版本已在 K90 完成八项核查。[帧许可实现](app/src/main/java/com/faceoslab/camera/CameraFrameGate.kt) · [I/O 时序口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
 
 2026-12-05 · K90 已完成三组各 3 次 E1 现场对照。183 对同帧的检测人数和最终判定均一致。未注册真人 3/3 曾明确判未知，0/3 误接。[三组完整结果](docs/evidence/m6/e1-field-k90/INDEX.md#三组完整现场结果)
 
