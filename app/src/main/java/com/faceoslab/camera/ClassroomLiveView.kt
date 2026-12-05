@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.faceoslab.R
+import com.faceoslab.identity.DecisionPolicy
 import com.faceoslab.ui.ClassroomStyle
 
 /** Camera and overlay share one viewport. Scrolling controls never resizes that viewport. */
@@ -33,15 +34,15 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
     private fun column() = LinearLayout(context).apply { orientation = VERTICAL }
     private fun space(height: Int) = LayoutParams(-1, -2).apply { topMargin = dp(height) }
     private fun card() = column().apply {
-        background = ClassroomStyle.surface(context, Color.WHITE, 16)
+        background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_card), 16)
         setPadding(dp(14), dp(12), dp(14), dp(12))
     }
 
     init {
         val wide = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         orientation = if (wide) HORIZONTAL else VERTICAL
-        setBackgroundColor(ClassroomStyle.canvas)
-        camera.background = ClassroomStyle.surface(context, Color.rgb(23, 32, 38), 18)
+        setBackgroundColor(context.getColor(R.color.classroom_canvas))
+        camera.background = ClassroomStyle.surface(context, Color.rgb(25, 24, 28), 18)
         camera.clipToOutline = true
         addView(camera, if (wide) LayoutParams(0, -1, 1f) else LayoutParams(-1, 0, .44f))
         val content = column()
@@ -89,7 +90,18 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
         measurements.visibility = View.VISIBLE
     }
 
+    fun showDecision(status: DecisionPolicy.Status?) {
+        val color = when (status) {
+            DecisionPolicy.Status.MATCH -> R.color.classroom_match
+            DecisionPolicy.Status.UNKNOWN, DecisionPolicy.Status.UNCERTAIN -> R.color.classroom_unknown
+            DecisionPolicy.Status.ATTACK_SUSPECTED -> R.color.classroom_attack
+            else -> R.color.classroom_ink
+        }
+        headline.setTextColor(context.getColor(color))
+    }
+
     fun clearFrame() {
+        showDecision(null)
         measurements.visibility = View.GONE
         frame.text = ""
         detection.text = ""

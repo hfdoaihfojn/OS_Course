@@ -20,7 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -44,8 +44,19 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val mainTid = Process.myTid()
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF80D4D2))
-                else lightColorScheme(primary = Color(0xFF145F61))
+            val base = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+            val ink = colorResource(R.color.classroom_ink)
+            val card = colorResource(R.color.classroom_card)
+            val accent = colorResource(R.color.classroom_accent)
+            val tint = colorResource(R.color.classroom_accent_soft)
+            val colors = base.copy(
+                primary = accent, onPrimary = colorResource(R.color.classroom_on_accent),
+                surfaceTint = accent, secondaryContainer = tint, onSecondaryContainer = accent,
+                background = colorResource(R.color.classroom_canvas), onBackground = ink,
+                surface = card, surfaceContainer = card, surfaceContainerHighest = card,
+                onSurface = ink, onSurfaceVariant = colorResource(R.color.classroom_secondary),
+                outline = colorResource(R.color.classroom_line)
+            )
             MaterialTheme(colorScheme = colors) { FaceOSApp(this, mainTid) }
         }
     }
@@ -132,7 +143,8 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
             item {
                 Text("FaceOS Lab", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(pages[page], style = MaterialTheme.typography.headlineLarge)
-                Text("前摄人脸分析与操作系统实验", style = MaterialTheme.typography.bodyMedium)
+                Text("前摄人脸分析与操作系统实验", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 exportMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }
@@ -234,7 +246,7 @@ private fun InfoCard(title: String, body: String) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodyMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

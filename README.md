@@ -4,7 +4,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
-课堂功能收尾请从[现有 K90 证据与一次手测顺序](docs/k90-classroom-check.md#当前课堂演示手测)开始。手机沿用八项核查通过的版本。电脑端的[离线回放](app/src/main/assets/course/replay.html)已补入 E1 三场景和屏幕照片整窗未判定的样例；[实验报告初稿](docs/reports/course-report-draft.md)及其[阅读版](docs/reports/course-report-draft.pdf)已同步到三组现场数据与两项恢复实测。
+K90 已完成[四步课堂手测](docs/k90-classroom-check.md#当前课堂演示手测)，包括结束运行后首次打开及取消删除后匹配。随后的电脑构建统一了首页、课堂前摄、身份管理、服务恢复与实验回放的浅深配色，[色彩示意](docs/evidence/classroom-palette-20261205/palette.png)取自新版资源，持机观感待核对。[离线回放](app/src/main/assets/course/replay.html)、[实验报告初稿](docs/reports/course-report-draft.md)及其[阅读版](docs/reports/course-report-draft.pdf)已同步三组现场数据。
 
 独立重建记录对应 `d8454c4`。课堂版最近在电脑上补了启动图标与诊断跟踪收尾。E1 三组现场数据已在手机原安装导出，九份回执逐份核验一致。[源码与模型重建](docs/course-delivery.md#从-git-源码构建普通版) · [K90 八项课堂核查顺序](docs/k90-classroom-check.md)
 

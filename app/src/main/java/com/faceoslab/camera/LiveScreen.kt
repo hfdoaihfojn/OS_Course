@@ -321,6 +321,7 @@ class LiveScreen:ComponentActivity(){
        return
       }
       businessText=currentDecision?.text
+      if (!intent.hasExtra("enroll")) classroomView?.showDecision(currentDecision?.policyStatus)
       if(intent.hasExtra("enroll") && currentDecision!=null){businessText=currentDecision.text+"；采样 ${currentDecision.sampleCount}/3";if(currentDecision.sampleCount==3 && !reviewing)reviewEnrollment(currentDecision.enrollmentToken,epoch)}
   if(currentDecision!=null && currentDecision.validUntilMs!=Long.MAX_VALUE){
    val wait=(currentDecision.validUntilMs-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1)

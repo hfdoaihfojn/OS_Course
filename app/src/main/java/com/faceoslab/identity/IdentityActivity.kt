@@ -3,7 +3,7 @@ import android.os.Bundle
 import android.content.Intent
 import android.widget.*
 import android.app.AlertDialog
-import android.graphics.Color
+import com.faceoslab.R
 import android.view.View
 import androidx.activity.ComponentActivity
 import com.faceoslab.ui.ClassroomStyle
@@ -19,7 +19,7 @@ class IdentityActivity:ComponentActivity(){
  private val repository by lazy { if(classroom) IdentityRepository.classroom(this) else IdentityRepository.get(this) }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(32,32,32,32)}
-  val scroll=ScrollView(this).apply{addView(content);if(classroom)setBackgroundColor(ClassroomStyle.canvas)}
+  val scroll=ScrollView(this).apply{addView(content);if(classroom)setBackgroundColor(context.getColor(R.color.classroom_canvas))}
   setContentView(scroll)
   androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll){v,i->val b=i.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());v.setPadding(b.left,b.top,b.right,b.bottom);i}
   if(classroom)content.setPadding(dp(20),dp(18),dp(20),dp(18))
@@ -29,7 +29,7 @@ class IdentityActivity:ComponentActivity(){
   if(!classroom)return content
   val column=LinearLayout(this).apply {
    orientation=LinearLayout.VERTICAL
-   background=ClassroomStyle.surface(context,Color.WHITE,16)
+   background=ClassroomStyle.surface(context,context.getColor(R.color.classroom_card),16)
    setPadding(dp(16),dp(14),dp(16),dp(14))
    addView(ClassroomStyle.label(TextView(context),18f,true).apply{text=title})
   }

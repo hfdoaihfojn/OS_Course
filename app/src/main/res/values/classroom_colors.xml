@@ -1,0 +1,13 @@
+<resources>
+    <color name="classroom_canvas">#F6F5F7</color>
+    <color name="classroom_card">#FFFFFF</color>
+    <color name="classroom_ink">#211F24</color>
+    <color name="classroom_secondary">#625D66</color>
+    <color name="classroom_accent">#BB1749</color>
+    <color name="classroom_on_accent">#FFFFFF</color>
+    <color name="classroom_accent_soft">#FBE5EC</color>
+    <color name="classroom_line">#A19AA3</color>
+    <color name="classroom_match">#166447</color>
+    <color name="classroom_unknown">#824B11</color>
+    <color name="classroom_attack">#A82521</color>
+</resources>

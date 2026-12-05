@@ -12,6 +12,8 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.faceoslab.R
+import com.faceoslab.ui.ClassroomStyle
 import com.faceoslab.ipc.RecoveryCycle.Phase
 import org.json.JSONObject
 import java.lang.ref.WeakReference
@@ -47,15 +49,23 @@ class RecoveryActivity : ComponentActivity() {
             view.setPadding(bars.left+margin,bars.top+margin,bars.right+margin,bars.bottom+margin)
             insets
         }
-        fun button(title: String, action: () -> Unit) = Button(this).apply {
+        fun row(top: Int) = LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = ClassroomStyle.dp(this@RecoveryActivity, top)
+        }
+        fun button(title: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
             text = title
             setOnClickListener { action() }
-            content.addView(this)
+            ClassroomStyle.button(this, primary)
+            content.addView(this, row(6))
         }
-        content.addView(TextView(this).apply { text = "推理服务恢复实验"; textSize = 22f })
-        content.addView(TextView(this).apply { setText(com.faceoslab.R.string.ipc_model_recovery_scope) })
-        status = TextView(this).also { content.addView(it) }
-        connect = button("连接并验证三模型") {
+        content.addView(ClassroomStyle.label(TextView(this), 24f, true).apply { text = "推理服务恢复实验" })
+        content.addView(ClassroomStyle.label(TextView(this), 15f).apply { setText(R.string.ipc_model_recovery_scope) }, row(4))
+        status = ClassroomStyle.label(TextView(this), 16f, true).apply {
+            background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_card), 16)
+            setPadding(margin, margin, margin, margin)
+            content.addView(this, row(12))
+        }
+        connect = button("连接并验证三模型", primary = true) {
             if (cycle.start()) { lines.clear(); started = SystemClock.elapsedRealtime(); bindEpoch() }
         }
         repeatProbe = button("再运行一次固定输入") {
@@ -69,7 +79,7 @@ class RecoveryActivity : ComponentActivity() {
         }
         cleanup = button("重试旧会话清理") { gateway?.retryRecoveryCleanup() }
         button("返回") { finish() }
-        log = TextView(this).also { content.addView(it) }
+        log = ClassroomStyle.label(TextView(this), 14f).also { content.addView(it, row(10)) }
         setContentView(scroll)
         render()
     }

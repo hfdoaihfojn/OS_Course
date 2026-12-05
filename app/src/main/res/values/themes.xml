@@ -3,6 +3,8 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">#145F61</item>
+        <item name="android:colorAccent">@color/classroom_accent</item>
+        <item name="android:windowBackground">@color/classroom_canvas</item>
+        <item name="android:statusBarColor">@color/classroom_canvas</item>
     </style>
 </resources>
