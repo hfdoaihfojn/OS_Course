@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
     val pages = listOf("实时", "身份", "系统", "实验", "诊断")
+    val classroomAvailable = remember { com.faceoslab.identity.ClassroomDemo.supported(activity) }
     val symbols = listOf("◎", "人", "≡", "∑", "⌕")
     var page by rememberSaveable { mutableIntStateOf(0) }
     val prefs = remember { activity.getSharedPreferences("permission_history", 0) }
@@ -131,7 +132,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
             item {
                 Text("FaceOS Lab", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 Text(pages[page], style = MaterialTheme.typography.headlineLarge)
-                Text("M3 · 前摄与实时检测", style = MaterialTheme.typography.bodyMedium)
+                Text("前摄人脸分析与操作系统实验", style = MaterialTheme.typography.bodyMedium)
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 exportMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }
@@ -152,8 +153,11 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                             catch (_: android.content.ActivityNotFoundException) { message = "系统未提供应用设置入口，请手动检查" }
                         }) { Text("打开应用权限设置") }
                     }
-                    item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 身份与活体（需有效标定）") } }
-                    item { InfoCard("检测入口已接入", "打开前摄检测后加载本地 SCRFD；关闭页面释放。M4已接入身份与PAD模型；无有效标定配置时不作通过判定。") }
+                    if (classroomAvailable) {
+                        item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java).putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("单身份课堂演示") } }
+                    }
+                    item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 研究分数采集") } }
+                    item { InfoCard("本地推理", if(classroomAvailable) "课堂演示可注册一位身份，查看活体与匹配结果。研究分数采集使用独立模板库。" else "前摄检测使用本地 SCRFD。研究入口可运行身份与活体模型。") }
                 }
                 1 -> item { InfoCard("本地身份模板", "模板加密保存，可注册采样与删除。身份/PAD阈值尚未标定，不用于认证。")
                     Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)) }) { Text("管理本地模板") }

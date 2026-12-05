@@ -89,6 +89,8 @@ class IdentityRepository private constructor(context:Context,private val databas
  companion object {
   @Volatile private var shared:IdentityRepository?=null
   @Synchronized fun get(context:Context)=shared?:IdentityRepository(context,"identities.db","faceos-identities-v1").also{shared=it}
+  @Volatile private var classroom:IdentityRepository?=null
+  @Synchronized internal fun classroom(context:Context)=classroom?:IdentityRepository(context,"classroom-identity.db","faceos-classroom-v1").also{classroom=it}
   internal fun isolated(context:Context,name:String)=IdentityRepository(context,name,"faceos-test-$name")
  }
 }

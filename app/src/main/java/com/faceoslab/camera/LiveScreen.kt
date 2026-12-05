@@ -40,6 +40,8 @@ class LiveScreen:ComponentActivity(){
  private val main=android.os.Handler(android.os.Looper.getMainLooper())
  private var business:com.faceoslab.identity.BusinessPipeline?=null
  private var businessText:String?=null
+ private val classroom by lazy { intent.getBooleanExtra(com.faceoslab.identity.ClassroomDemo.EXTRA,false) }
+ private var waitingForSave:Long?=null
  private val scoreCapture=com.faceoslab.identity.ScoreCapture()
  private var captureAttempt:String?=null
  private val captureDeadline=com.faceoslab.identity.CaptureDeadline()
@@ -74,8 +76,8 @@ class LiveScreen:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};status=TextView(this).apply{text="仅本地实时检测，不保存图像。准备模型…"};layout.addView(status)
   layout.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
-  if(intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="开始/重新采样3帧";setOnClickListener{business?.enrollment?.arm();reviewing=false;status.text="请保持本人单独入镜，采样不代表活体通过"}})
-  if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
+  if(intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="开始/重新采样3帧";setOnClickListener{if(!ready){status.text="正在准备模型，请稍候再开始";return@setOnClickListener};business?.enrollment?.arm();waitingForSave=null;reviewing=false;status.text=if(classroom)"请保持本人单独入镜，正在核验活体" else "请保持本人单独入镜，采样不代表活体通过"}})
+  if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
    captureStatus=TextView(this).apply{text="分数采集未开启"};layout.addView(captureStatus)
    layout.addView(Button(this).apply{text="实验分数采集 / 停止";setOnClickListener{
     if(captureAttempt!=null)stopScoreCapture("USER_STOP") else {
@@ -89,7 +91,7 @@ class LiveScreen:ComponentActivity(){
     }
    }})
   }
-  if(intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="删除手机上的实验分数";setOnClickListener{
+  if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="删除手机上的实验分数";setOnClickListener{
    android.app.AlertDialog.Builder(this@LiveScreen).setTitle("删除实验分数？").setMessage("停止采集并删除手机私有目录中的分数文件。不删除身份模板；已导出D盘的副本需另行删除。")
     .setNegativeButton("取消",null).setPositiveButton("删除"){_,_->stopScoreCapture("DELETE");scoreWriter.execute{
      try{for(name in listOf("m4-private-scores","m4-private-maps")){val root=java.io.File(filesDir,name);root.listFiles()?.forEach{file->check(file.isFile && file.delete())}};main.post{if(alive.get())captureStatus.text="手机实验分数已删除"}}catch(_:Exception){main.post{if(alive.get())captureStatus.text="删除未完整完成，请重试"}}
@@ -101,12 +103,12 @@ class LiveScreen:ComponentActivity(){
   orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
   try { modelStarts++;event(0,"MODEL_START");inference.execute {
-   try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);if(intent.getBooleanExtra("m4",false))business=com.faceoslab.identity.BusinessPipeline(this);ready=true;event(0,"MODEL_READY")
+   try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);if(intent.getBooleanExtra("m4",false))business=if(classroom)com.faceoslab.identity.BusinessPipeline.classroom(this) else com.faceoslab.identity.BusinessPipeline(this);ready=true;event(0,"MODEL_READY")
     main.post { if(alive.get() && active) preview.post { bind() } }
    } catch(e:Exception) { modelFailure="模型加载失败，请关闭后重试";event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults()} } }
   }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure="模型任务不可用，请关闭后重试";event(0,"MODEL_REJECTED");clearResults() }
  }
- private fun clearResults(){businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
+ private fun clearResults(){businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;waitingForSave=null;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
   event(0,"BIND_ELIGIBLE");if(M3TestHooks.suppressCamera)return
@@ -139,7 +141,7 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->event(id,stage)}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->event(id,stage)}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
@@ -152,7 +154,7 @@ class LiveScreen:ComponentActivity(){
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
       updateBusiness(decision,epoch,business)
-      showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000)
+      showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000,detectorMs)
      }
     }
    }catch(e:Exception){business?.reset();if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
@@ -163,6 +165,21 @@ class LiveScreen:ComponentActivity(){
   val sequence=++businessUiSequence
   if(!valid(epoch)){businessText=null;return}
       val currentDecision=decision?.takeIf{pipeline?.isCurrent(it)==true}
+      if(classroom && currentDecision?.classroomSaved==true){
+       Toast.makeText(this,"课堂身份已加密保存",Toast.LENGTH_SHORT).show()
+       finish()
+       return
+      }
+      waitingForSave?.let { token ->
+       if(pipeline?.enrollment?.current(token)==true && currentDecision?.sampleCount==3){
+        businessText="请继续单独入镜，正在确认新的真人证据"
+       }else{
+        waitingForSave=null
+        reviewing=false
+        businessText="本次确认已失效，请重新采样"
+       }
+       return
+      }
       businessText=currentDecision?.text
       if(intent.hasExtra("enroll") && currentDecision!=null){businessText=currentDecision.text+"；采样 ${currentDecision.sampleCount}/3";if(currentDecision.sampleCount==3 && !reviewing)reviewEnrollment(currentDecision.enrollmentToken,epoch)}
   if(currentDecision!=null && currentDecision.validUntilMs!=Long.MAX_VALUE){
@@ -176,6 +193,24 @@ class LiveScreen:ComponentActivity(){
   reviewing=true
   try{inference.execute{try{val pipeline=checkNotNull(business);val review=pipeline.review(token)
    main.post{if(!valid(epoch) || !pipeline.isCurrent(review)){reviewing=false;return@post}
+    if(classroom){
+     val nickname=checkNotNull(intent.getStringExtra("enroll"))
+     val dialog=android.app.AlertDialog.Builder(this)
+      .setTitle("保存课堂身份“$nickname”？")
+      .setMessage("请确认采样全程为本人。确认后请保持单独入镜，取得新的连续真人证据后才会写入本机。")
+      .setNegativeButton("取消"){_,_->pipeline.enrollment.clear();reviewing=false}
+      .setPositiveButton("确认并核验"){_,_->
+       waitingForSave=review.token
+       inference.execute {
+        try{check(valid(epoch));pipeline.confirmClassroomEnrollment(review,nickname)}
+        catch(e:IllegalStateException){main.post{if(valid(epoch) && waitingForSave==review.token){
+         waitingForSave=null;reviewing=false;status.text="确认已失效，请重新采样"
+        }}}
+       }
+      }
+     reviewDialog=dialog.create().also{it.setOnCancelListener{pipeline.enrollment.clear();reviewing=false};it.show()}
+     return@post
+    }
     val near=review.nearestName?.let{"最相似已存模板：$it，相似度${"%.3f".format(review.score)}。未标定，不自动认定重复。"}?:"模板库为空。"
     fun save(replace:Boolean){try{inference.execute{try{check(valid(epoch));pipeline.save(review,intent.getStringExtra("enroll")?:"",replace);main.post{if(valid(epoch)){status.text="模板已加密保存；身份阈值仍未标定";finish()}}}catch(e:Exception){main.post{if(valid(epoch)){status.text="保存失败或采样失效，请重新采样";reviewing=false}}}}}catch(_:java.util.concurrent.RejectedExecutionException){pipeline.enrollment.clear();reviewing=false}}
     val dialog=android.app.AlertDialog.Builder(this).setTitle("确认保存3个研究模板").setMessage(near+"\n仅保存特征，不保存图像。确认采样全程为你本人。").setNegativeButton("取消"){_,_->pipeline.enrollment.clear();reviewing=false}.setPositiveButton("新建保存"){_,_->save(false)}
@@ -184,7 +219,7 @@ class LiveScreen:ComponentActivity(){
    }
   }catch(e:Exception){main.post{if(valid(epoch)){status.text="采样已失效，请重新采样";reviewing=false}}}}}catch(_:java.util.concurrent.RejectedExecutionException){reviewing=false}
  }
- private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long){overlay.faces=faces;overlay.invalidate();status.text="检测 ${faces.size} 人；回调至应用 $elapsedMs ms；帧 $id"+(businessText?.let{"\n$it"}?:"");event(id,"APPLIED")}
+ private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long,detectorMs:Long?=null){overlay.faces=faces;overlay.invalidate();val stage=detectorMs?.let{"；检测阶段 $it ms"}.orEmpty();status.text="检测 ${faces.size} 人$stage；回调至应用 $elapsedMs ms；帧 $id"+(businessText?.let{"\n$it"}?:"");event(id,"APPLIED")}
  internal fun epochForTest()=generation.get()
  internal fun applyForTest(id:Long,epoch:Long){postOutcome(id,epoch){showResult(id,listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f)),1)}}
  internal fun bindingPendingForTest()=bindEpoch!=null

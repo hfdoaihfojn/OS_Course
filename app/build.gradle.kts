@@ -26,6 +26,8 @@ android {
     }
     if (providers.gradleProperty("cameraLabTest").isPresent) testBuildType = "cameraLab"
     sourceSets.getByName("androidTest").assets.srcDir(rootProject.file(".local/m2/android-assets"))
+    // Share the generated RGB test image with the ordinary APK's instrumentation suite.
+    sourceSets.maybeCreate("androidTestDebug").assets.srcDir("src/androidTestCameraLab/assets")
     sourceSets.getByName("main").assets.srcDir(rootProject.file(".local/m3/assets"))
     sourceSets.getByName("test").resources.srcDir("src/policyParity/resources")
     sourceSets.getByName("androidTest").assets.srcDir("src/policyParity/resources")
