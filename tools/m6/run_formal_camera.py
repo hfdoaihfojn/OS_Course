@@ -11,7 +11,7 @@ import zipfile
 from audit_request import analyze
 
 ROOT=Path(__file__).resolve().parents[2]
-OUT=ROOT/"docs/evidence/m6/e0-e6-exact-v2"
+OUT=ROOT/"docs/evidence/m6/e0-e6-fixed-v3"
 PKG="com.faceoslab.diagnostic"
 ORDER=[("wall","regular"),("combined","regular"),("wall","regular"),("combined","regular"),("wall","monitor"),("wall","trace")]
 APP=ROOT/"app/build/outputs/apk/cameraLab/app-cameraLab.apk"
@@ -45,11 +45,30 @@ def freeze(rotation):
     manifest=dict(code=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),device=device,page_size=int(page),runtime="1.20.0",
                   rotation=rotation,native=native,model_lock=sha(model_file.read_bytes()),apk=sha(APP.read_bytes()),test_apk=sha(TEST.read_bytes()),order=ORDER,
                   protocol=sha((OUT/"protocol.md").read_bytes()),trace_config=sha(Path(__file__).with_name("request.pbtxt").read_bytes()))
+    manifest["preflight"] = preflight_binding(manifest)
     require(not (OUT/"freeze.json").exists(),"freeze already exists")
     write(OUT/"freeze.json",manifest)
+def preflight_binding(cfg):
+    from run_wall_preflight import audit_fixed_wall
+    directory = OUT / "preflight"
+    binding = json.loads((directory / "bindings.json").read_bytes())
+    require(binding["installed"] == {PKG: cfg["apk"], PKG+".test": cfg["test_apk"]}
+            and binding["device"] == cfg["device"] and binding["model_lock"] == cfg["model_lock"]
+            and binding["native"] == cfg["native"] and binding["page_size"] == cfg["page_size"], "preflight build/device")
+    seals = sorted(directory.glob("preflight-*/seal.json"))
+    reports = [audit_fixed_wall(p.parent) for p in seals]
+    require(len(reports) == 2 and reports[0]["session"] != reports[1]["session"]
+            and reports == json.loads((directory / "audit.json").read_bytes())
+            and reports[0]["config"] == reports[1]["config"]
+            and cfg["rotation"] == 0 and reports[0]["config"][:7] == [640,480,0,0,0,640,480], "preflight sessions")
+    return {str(p.relative_to(directory).as_posix()): sha(p.read_bytes())
+            for p in [directory / "audit.json", directory / "bindings.json", *seals]}
+
 def execute():
     cfg=json.loads((OUT/"freeze.json").read_bytes())
     require(cfg["apk"]==sha(APP.read_bytes()) and cfg["test_apk"]==sha(TEST.read_bytes()) and cfg["protocol"]==sha((OUT/"protocol.md").read_bytes()) and cfg["order"]==list(map(list,ORDER)),"frozen inputs")
+    require(preflight_binding(cfg) == cfg["preflight"], "preflight SHA")
+    require(not (OUT/"run-commands.jsonl").exists(),"batch already started")
     log=OUT/"run-commands.jsonl"
     def cmd(args,save=None):return adb(args,log,save)
     def instrument(name,folder,extra=()):
