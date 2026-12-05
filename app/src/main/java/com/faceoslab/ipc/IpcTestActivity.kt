@@ -1,23 +1,70 @@
 package com.faceoslab.ipc
+
 import android.os.Bundle
-import android.widget.*
+import android.os.Process
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.ComponentActivity
-class IpcTestActivity:ComponentActivity(){
- private lateinit var gateway:RemoteGateway
- private lateinit var log:TextView
- private val lines=ArrayDeque<String>()
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
-  val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(32,64,32,32)}
-  layout.addView(TextView(this).apply{text="M5a 确定性通信测试（不运行人脸模型）"})
-  log=TextView(this)
-  gateway=RemoteGateway(this){e->if(lines.size>=80)lines.removeFirst();lines.addLast("${e.state} id=${e.requestId} value=${e.value} PID/TID=${e.pid}/${e.tid}");log.text=lines.joinToString("\n")}
-  fun button(title:String,action:()->Unit){layout.addView(Button(this).apply{text=title;setOnClickListener{action()}})}
-  button("连接独立测试进程"){gateway.close();gateway.bind()}
-  button("发送7，预期结果15"){gateway.submit(7,100)}
-  button("注入测试失败"){gateway.submit(7,100,true)}
-  button("解绑"){gateway.close()}
-  button("返回"){finish()}
-  layout.addView(ScrollView(this).apply{addView(log)},LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
- }
- override fun onStop(){gateway.close();super.onStop()}
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.faceoslab.R
+import java.util.Locale
+
+class IpcTestActivity : ComponentActivity() {
+    private lateinit var gateway: RemoteGateway
+    private val stats = IpcDisplayStats()
+    private val lines = ArrayDeque<String>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val margin = (16 * resources.displayMetrics.density).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left + margin, bars.top, bars.right + margin, bars.bottom)
+            insets
+        }
+        val summary = TextView(this)
+        val log = TextView(this)
+        content.addView(TextView(this).apply { setText(R.string.ipc_test_title); textSize = 20f })
+        content.addView(summary)
+        fun render() {
+            summary.text = getString(R.string.ipc_summary, stats.connection, Process.myPid(),
+                stats.servicePid?.toString() ?: "—", stats.sent, stats.completed,
+                stats.requestId?.toString() ?: "—", duration(stats.acceptNs),
+                duration(stats.callbackNs), duration(stats.roundTripNs))
+        }
+        gateway = RemoteGateway(this) { event ->
+            stats.record(event)
+            render()
+            if (lines.size >= 80) lines.removeFirst()
+            lines.addLast("${event.state} id=${event.requestId} value=${event.value} PID/TID=${event.pid}/${event.tid}")
+            log.text = lines.joinToString("\n")
+        }
+        fun button(label: Int, action: () -> Unit) {
+            content.addView(Button(this).apply { setText(label); setOnClickListener { action() } })
+        }
+        button(R.string.ipc_connect) { gateway.close(); gateway.bind() }
+        button(R.string.ipc_send) { gateway.submit(7, 100) }
+        button(R.string.ipc_fail) { gateway.submit(7, 100, true) }
+        button(R.string.ipc_unbind) { gateway.close() }
+        button(R.string.ipc_back) { finish() }
+        content.addView(log)
+        scroll.addView(content)
+        setContentView(scroll)
+        render()
+    }
+
+    private fun duration(ns: Long?): String =
+        ns?.let { String.format(Locale.ROOT, "%.3f ms", it / 1_000_000.0) } ?: "—"
+
+    override fun onStop() {
+        gateway.close()
+        super.onStop()
+    }
 }

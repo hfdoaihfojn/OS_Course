@@ -30,6 +30,16 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 - `docs/evidence` 按阶段保存实验记录，`docs/reports` 保存报告。审查包在父目录 `审查材料`。模型权重、完整系统轨迹及本机工具链的位置见[文件位置说明](docs/storage-layout.md)。新会话优先打开本机现有工程；单独克隆 Git 不含这些本机资产。
 - M4 正式业务与安全注册、多身份 margin、M5d 仍开放。E4 的验收范围仅含两种 intra-op 配置对照与请求 73 的多核调度实例。下一项正式实验由用户另行决定。
 
+## 系统状态从哪里看
+
+按老师课程要求第 2–3 页逐项核对。下表依据当前源码及既有真机回执，2026-12-05 在电脑上复算了 E2 八轮归档。
+
+| 入口 | 可以观察什么 | 仍需区分的指标 |
+|---|---|---|
+| 普通版 → 系统 → 打开前摄与课堂系统状态 | 真实前摄识别的主进程 PID，UI／分析／推理 TID，已应用、忙丢弃、CPU、Java 堆和各模型阶段耗时。K90 手测确认 PID 可见、已应用计数增长。[课堂实测](docs/evidence/m4/classroom-monitor-k90-20261205/INDEX.md) | 此路径使用单进程。占用 0/1 反映课堂分析是否忙，双进程队列和许可另有入口。 |
+| 普通版 → 实验 → M5a 双进程通信测试 | 连接后发送 7，独立服务返回 15。新构建汇总连接状态、主／服务 PID、发送和成功次数，以及最近发送请求的三段读数；旧版已在 K90 验证协议，新摘要待装机核对。[界面实现](app/src/main/java/com/faceoslab/ipc/IpcTestActivity.kt) · [真机协议验证](docs/acceptance-m5a.md) | 两个单向读数分别为发送到服务接纳、结果发出到客户端收到；往返还含服务端 100 ms 测试等待。计数在新连接时清零，未发出的本地拒绝不计入。失败详情见同页日志。服务进程死亡后恢复仍待单独验证。 |
+| 隔离诊断版 → M6 系统监控 · 合成输入 | 固定输入运行模型，可显示主／服务 PID、工作线程、逻辑／物理许可、队列深度、完成／丢弃／超时、结果 FPS 和分进程资源。[界面指标](app/src/cameraLab/java/com/faceoslab/ipc/DiagnosticMonitor.kt) · [真机验证](docs/reports/m6-request-stage.md) | 界面显示请求延迟。进一步拆分“提交到服务接纳”和“结果回调到客户端”可查 [E2 八轮对照](docs/evidence/m6/e2-k90-v1/INDEX.md)，两段都含 Binder 传送与线程调度。 |
+
 ## K90 答辩彩排
 
 老师在课程要求第 6 页建议每组用 8–10 分钟完成汇报和演示。以下按 9 分钟安排。准备 K90 普通版、由本人同意展示的屏幕照片、电脑上的对应源码和两条请求记录。课堂库只容纳一个身份，现场若要从头演示注册，应由本人在彩排时决定何时删除既有模板，并核验删除后的提示。[课程要求](../《操作系统》综合实验要求-2026年秋季学期.pdf) · [注册与删除操作](docs/evidence/m4/classroom-k90-20261205/INDEX.md)
@@ -45,7 +55,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 **老师问到源码时**
 
 - **进程在哪里创建？** Android 按服务的 `android:process=":ai"` 声明，在绑定服务时按需创建 AI 进程。点开 `PoolGateway` 的 `bindService`，再看 `ISlotControl` 的 `registerSlot` 和 `readSlot`。普通课堂页显示本进程 PID；上述双进程证据来自独立实验路径。[服务声明](app/src/main/AndroidManifest.xml) · [绑定](app/src/main/java/com/faceoslab/ipc/PoolGateway.kt) · [AIDL](app/src/main/aidl/com/faceoslab/ipc/ISlotControl.aidl)
-- **谁处理帧？** CameraX 将帧交给 `faceos-camera`，模型运行在 `faceos-inference`，主线程应用结果。硬件事件／驱动 → Camera HAL 和系统服务 → CameraX → 分析回调 → 推理 → UI。应用时间戳从收到回调起算，硬件中断发生时刻没有在该回调直接测得。[线程与回调](app/src/main/java/com/faceoslab/camera/LiveScreen.kt)
+- **谁处理帧？** CameraX 将帧交给 `faceos-camera`，模型运行在 `faceos-inference`，主线程应用结果。硬件事件／驱动 → Camera HAL 和系统服务 → CameraX → 分析回调 → 推理 → UI。应用时间戳从收到回调起算，硬件中断发生时刻没有在该回调直接测得。[线程与回调](app/src/main/java/com/faceoslab/camera/LiveScreen.kt) · [真实请求 71 的 I/O 分层图](docs/reports/m6-camera-io-request71.md)
 - **什么时候能处理下一个请求，什么时候能复用槽？** 双进程实验的 `RequestLedger.take()` 获取本进程的逻辑与物理许可。`terminal()` 归还逻辑许可，`released()` 核对请求、槽及代次后归还物理许可。一个请求即便已取消，远端也可能仍在读槽。跨进程归还由 Binder 回调协调。[许可与槽](app/src/main/java/com/faceoslab/ipc/RequestLedger.kt) · [回调协议](app/src/main/aidl/com/faceoslab/ipc/ISlotCallback.aidl)
 
 <details>
