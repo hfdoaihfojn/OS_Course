@@ -10,7 +10,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 1. 阅读 [协作规则](AGENTS.md) 和 [项目状态](PROJECT_STATUS.md)。先看状态文件页首的最新决定和第 3 节里程碑表；带日期的历史记录保留当时的结论。
 2. 逐项对照父目录的[老师课程要求 PDF](../《操作系统》综合实验要求-2026年秋季学期.pdf)和[技术实施方案](../FaceOS-Lab-技术实施方案.md)。前者规定课程要求，后者记录工程计划。
-3. 查看 [M6 验收记录](docs/acceptance-m6.md)。已限定范围验收的实验与原始证据如下。E1 模型优化对照仍待方案和用户授权。
+3. 课堂准备可直接看[答辩彩排与源码定位](#k90-答辩彩排)。已限定范围验收的实验与原始证据见下表。[M6 验收记录](docs/acceptance-m6.md)页首列有 E1 模型图优化候选，正式对照待用户选定。
 
 | M6 实验 | 最近一次获准采用的证据 |
 |---|---|
@@ -25,6 +25,24 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 - 模型契约见 [M2 验收](docs/acceptance-m2.md)；CameraX 与对齐、离线评价分别见 [M3](docs/acceptance-m3.md)、[M4](docs/acceptance-m4.md)。共享内存、Semaphore 及所有权见 [M5b](docs/acceptance-m5b.md)、[M5c](docs/acceptance-m5c.md)。
 - `docs/evidence` 按阶段保存实验记录，`docs/reports` 保存报告。审查包在父目录 `审查材料`。模型权重、完整系统轨迹及本机工具链的位置见[文件位置说明](docs/storage-layout.md)。新会话优先打开本机现有工程；单独克隆 Git 不含这些本机资产。
 - M4 正式业务与安全注册、多身份 margin、M5d 仍开放。E4 的验收范围仅含两种 intra-op 配置对照与请求 73 的多核调度实例。下一项正式实验由用户另行决定。
+
+## K90 答辩彩排
+
+老师在课程要求第 6 页建议每组用 8–10 分钟完成汇报和演示。以下按 9 分钟安排。准备 K90 普通版、由本人同意展示的屏幕照片、电脑上的对应源码和两条请求记录。课堂库只容纳一个身份，现场若要从头演示注册，应由本人在彩排时决定何时删除既有模板，并核验删除后的提示。[课程要求](../《操作系统》综合实验要求-2026年秋季学期.pdf) · [注册与删除操作](docs/evidence/m4/classroom-k90-20261205/INDEX.md)
+
+| 时间 | 操作 | 给老师看的证据 |
+|---|---|---|
+| 0–1 分钟 | 用一句话讲数据流，交代手机、页大小和运行时。 | 前摄帧先检测并定位人脸，通过质量与活体判断后匹配本地模板。 |
+| 1–4 分钟 | “实时 → 单身份课堂演示”。空库时现场注册，确认后继续面对镜头；重开匹配，再依次展示真人、无人和另一屏幕上的本人照片。 | 指出人脸框、昵称或拒识提示、活体结果，按屏幕实际结果解释。未知人只在本人同意时参与。打印照片也在老师的测试要求内，当前课堂手测仍缺这项。 |
+| 4–5 分钟 | “系统 → 打开前摄与课堂系统状态”。指出 PID、线程号和“已应用”，切换本人入镜与无人。 | K90 手测确认 PID 可见，已应用持续增加。无人帧也能产生有效检测结果。帧号标识本次请求，面板的“结果/秒”才是开窗平均速率。[读数口径](docs/evidence/m4/classroom-monitor-k90-20261205/INDEX.md) |
+| 5–7 分钟 | 转到电脑，打开双进程实验的请求 71，再展示请求 73 的调度表。 | 请求 71 可跟到 Binder 事务和服务工作线程。请求 73 的 SCRFD 窗口中，一个候选线程与 worker 在不同 CPU 上重叠约 37.8 ms。两条记录来自不同批次，都可按请求编号复核。[请求 71](docs/evidence/m6/e0-e6-fixed-v3/INDEX.md) · [请求 73](docs/evidence/m6/e4-request73/INDEX.md) |
+| 7–9 分钟 | 用背压对照解释队列策略，再定位下面的源码，最后交代尚待验证的场景和个人贡献。 | K90 合成三模型短窗口，三种策略均为 4.2 个 UI 结果/秒，Q1 丢旧的结果更新鲜。吞吐相近时，仍可用结果年龄衡量体验。当前默认 Q2 丢旧。[背压对照](docs/evidence/m6/e5-acceptance/INDEX.md) |
+
+**老师问到源码时**
+
+- **进程在哪里创建？** Android 按服务的 `android:process=":ai"` 声明，在绑定服务时按需创建 AI 进程。点开 `PoolGateway` 的 `bindService`，再看 `ISlotControl` 的 `registerSlot` 和 `readSlot`。普通课堂页显示本进程 PID；上述双进程证据来自独立实验路径。[服务声明](app/src/main/AndroidManifest.xml) · [绑定](app/src/main/java/com/faceoslab/ipc/PoolGateway.kt) · [AIDL](app/src/main/aidl/com/faceoslab/ipc/ISlotControl.aidl)
+- **谁处理帧？** CameraX 将帧交给 `faceos-camera`，模型运行在 `faceos-inference`，主线程应用结果。硬件事件／驱动 → Camera HAL 和系统服务 → CameraX → 分析回调 → 推理 → UI。应用时间戳从收到回调起算，硬件中断发生时刻没有在该回调直接测得。[线程与回调](app/src/main/java/com/faceoslab/camera/LiveScreen.kt)
+- **什么时候能处理下一个请求，什么时候能复用槽？** 双进程实验的 `RequestLedger.take()` 获取本进程的逻辑与物理许可。`terminal()` 归还逻辑许可，`released()` 核对请求、槽及代次后归还物理许可。一个请求即便已取消，远端也可能仍在读槽。跨进程归还由 Binder 回调协调。[许可与槽](app/src/main/java/com/faceoslab/ipc/RequestLedger.kt) · [回调协议](app/src/main/aidl/com/faceoslab/ipc/ISlotCallback.aidl)
 
 <details>
 <summary>M1–M3 历史说明、构建示例与设备联调记录</summary>
