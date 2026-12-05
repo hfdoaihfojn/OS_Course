@@ -1,1 +1,4 @@
-<resources><string name="app_name">FaceOS Lab</string></resources>
+<resources>
+    <string name="app_name">FaceOS Lab</string>
+    <string name="identity_camera_permission_hint">注册和匹配需要前摄权限，可在实时页授权。已保存的模板仍可查看和删除。</string>
+</resources>

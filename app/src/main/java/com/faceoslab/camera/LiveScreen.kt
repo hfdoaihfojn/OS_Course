@@ -42,6 +42,21 @@ class LiveScreen:ComponentActivity(){
  private var businessText:String?=null
  private val classroom by lazy { intent.getBooleanExtra(com.faceoslab.identity.ClassroomDemo.EXTRA,false) }
  @Volatile private var monitor:ClassroomMonitor?=null
+ private var renderListener:android.view.Window.OnFrameMetricsAvailableListener?=null
+ private fun observeWindowFrames(current:ClassroomMonitor){
+  window.decorView.post {
+   if(monitor!==current || !window.decorView.isHardwareAccelerated)return@post
+   val listener=android.view.Window.OnFrameMetricsAvailableListener { _,metrics,dropped ->
+    if(monitor===current){
+     val budget=if(android.os.Build.VERSION.SDK_INT>=31) metrics.getMetric(android.view.FrameMetrics.DEADLINE) else -1L
+     current.windowFrames.record(metrics.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME),
+      metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION),budget,dropped)
+    }
+   }
+   window.addOnFrameMetricsAvailableListener(listener,main)
+   renderListener=listener
+  }
+ }
  private var monitorButton:Button?=null
  private var monitorScroll:ScrollView?=null
  private var monitorText:TextView?=null
@@ -54,6 +69,8 @@ class LiveScreen:ComponentActivity(){
  }
  private fun closeMonitor(){
   monitor=null
+  renderListener?.let { window.removeOnFrameMetricsAvailableListener(it) }
+  renderListener=null
   main.removeCallbacks(refreshMonitor)
   monitorText?.text=""
   monitorScroll?.visibility=View.GONE
@@ -101,7 +118,9 @@ class LiveScreen:ComponentActivity(){
     text="系统状态"
     setOnClickListener {
      if(monitor==null){
-      monitor=ClassroomMonitor()
+      val current=ClassroomMonitor()
+      monitor=current
+      observeWindowFrames(current)
       text="收起系统状态"
       monitorScroll?.visibility=View.VISIBLE
       refreshMonitor.run()
@@ -172,22 +191,22 @@ class LiveScreen:ComponentActivity(){
   },ContextCompat.getMainExecutor(this))
   }catch(e:Exception){if(bindEpoch==epoch){unbindOwned();clearResults();status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED_${e.javaClass.simpleName}")}}
  }
- internal fun consume(image:ImageProxy){val scoreToken=scoreCapture.token();val captureConfig=business?.policyVersion() ?: "unconfigured";val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
+ internal fun consume(image:ImageProxy){val callbackNs=SystemClock.elapsedRealtimeNanos();val scoreToken=scoreCapture.token();val captureConfig=business?.policyVersion() ?: "unconfigured";val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
   val observation=monitor
   val release=FrameRelease{image.close()}
   val accepting=active && alive.get()
   if(!accepting || !busy.compareAndSet(false,true)){
    if(accepting)observation?.dropBusy()
    val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
-  val measured=observation?.admit(id)
+  val measured=observation?.admit(id,callbackNs)
   if(scoreToken!=null)scoreCapture.begin(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"PENDING",configVersion=captureConfig))
-  try{val start=SystemClock.elapsedRealtimeNanos();val rotation=image.imageInfo.rotationDegrees
+  try{val rotation=image.imageInfo.rotationDegrees
    // Shared viewport crop, rotated upright; source transform uses identical cropped coordinates.
    val source=ImageProxyTransformFactory().apply{isUsingRotationDegrees=true;isUsingCropRect=true}.getOutputTransform(image)
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};if(measured!=null)measured.inferenceTid=android.os.Process.myTid();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};measured?.startInference();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
@@ -200,7 +219,7 @@ class LiveScreen:ComponentActivity(){
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
       updateBusiness(decision,epoch,business)
-      showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-start)/1000000,detectorMs)
+      showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-callbackNs)/1000000,detectorMs)
       if(measured!=null)observation.publish(measured,detectorMs)
      }
     }

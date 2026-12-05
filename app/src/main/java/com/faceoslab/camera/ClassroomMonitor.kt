@@ -15,15 +15,26 @@ internal class ClassroomMonitor {
     private var last: Frame? = null
     private var appliedAt = 0L
     private var detectedMs = 0L
+    private val requestTimes = RecentRequestTimes()
+    val windowFrames = WindowFrameCounts()
 
-    class Frame(val id: Long, val cameraTid: Int) {
+    class Frame(val id: Long, val cameraTid: Int, val callbackNs: Long) {
+        val cameraThread = Thread.currentThread().name
+        var workerThread = ""
+            private set
         var inferenceTid = 0
+            private set
         var padMs: Long? = null
             private set
         var embedMs: Long? = null
             private set
         private var padStart = 0L
         private var embedStart = 0L
+
+        fun startInference() {
+            inferenceTid = Process.myTid()
+            workerThread = Thread.currentThread().name
+        }
 
         fun stage(name: String) {
             when (name) {
@@ -35,14 +46,15 @@ internal class ClassroomMonitor {
         }
     }
 
-    @Synchronized fun admit(id: Long): Frame {
+    @Synchronized fun admit(id: Long, callbackNs: Long = SystemClock.elapsedRealtimeNanos()): Frame {
         admitted++
-        return Frame(id, Process.myTid())
+        return Frame(id, Process.myTid(), callbackNs)
     }
 
     @Synchronized fun dropBusy() { droppedBusy++ }
 
     @Synchronized fun publish(frame: Frame, detectorMs: Long) {
+        requestTimes.add(SystemClock.elapsedRealtimeNanos() - frame.callbackNs)
         applied++
         last = frame
         detectedMs = detectorMs
@@ -66,10 +78,21 @@ internal class ClassroomMonitor {
             append("课堂单进程  PID ${Process.myPid()} · UI TID ${Process.myTid()}\n")
             append("准入 $admitted · 忙丢弃 $droppedBusy · 已应用 $applied · 占用 ${if (occupied) 1 else 0}/1\n")
             append("开窗平均 $fps 结果/秒 · 进程 CPU $cpuText · Java 堆 $heapMiB MiB\n")
+            val quantiles = requestTimes.percentiles()
+            val latency = quantiles?.let { "${millisText(it.first)} / ${millisText(it.second)} ms" } ?: "等待结果"
+            append("回调至应用 P50 / P95：$latency（最近 ${requestTimes.size} 帧）\n")
+            val count = windowFrames.comparable
+            val budget = when {
+                android.os.Build.VERSION.SDK_INT < 31 -> "此系统无逐帧预算"
+                count == 0L -> "等待有效窗口帧"
+                else -> "${windowFrames.overBudget}/$count"
+            }
+            append("窗口绘制超预算：$budget · 漏收绘制报告 ${windowFrames.droppedReports}\n")
             val f = last
             if (f == null) append("等待可显示的帧")
             else {
-                append("最近应用帧 ${f.id}（${now-appliedAt} ms 前）· 分析 TID ${f.cameraTid} · 推理 TID ${f.inferenceTid}\n")
+                append("最近应用帧 ${f.id}（${now-appliedAt} ms 前）\n")
+                append("分析 TID ${f.cameraTid} ${f.cameraThread} · 推理 TID ${f.inferenceTid} ${f.workerThread}\n")
                 append("检测 $detectedMs ms · 活体 ${duration(f.padMs)} · 特征 ${duration(f.embedMs)}")
             }
         }

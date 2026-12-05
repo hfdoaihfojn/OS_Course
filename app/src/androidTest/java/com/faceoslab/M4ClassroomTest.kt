@@ -23,7 +23,7 @@ class M4ClassroomTest {
                         val blank = Rgb(320, 240, ByteArray(image.bytes.size))
                         for ((index, input) in listOf(image, image, image, blank).withIndex()) {
                             val sample = monitor.admit(index.toLong())
-                            sample.inferenceTid = android.os.Process.myTid()
+                            sample.startInference()
                             val stages = mutableListOf<String>()
                             val frame = com.faceoslab.camera.evaluateDetectedFrame(input, detector, pipeline,
                                 1, false, android.os.SystemClock::elapsedRealtime) { stage ->
@@ -31,6 +31,7 @@ class M4ClassroomTest {
                                 stages.add(stage)
                             }
                             monitor.publish(sample, frame.detectorMs)
+                            assertTrue(monitor.text(false).contains("最近 ${index + 1} 帧"))
                             if (input === blank) {
                                 assertTrue(frame.faces.isEmpty())
                                 assertNull(sample.padMs)

@@ -44,7 +44,7 @@ class DeviceInfoCollector(context: Context) {
         fields.addBuild("system.security_patch", "安全补丁日期", Build.VERSION.SECURITY_PATCH, "Build.VERSION.SECURITY_PATCH")
         fields.addValue(
             "device.abis", "支持的 ABI", Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { null },
-            "Build.SUPPORTED_ABIS", "这是系统声明的 ABI；尚未验证任何模型 native 库。",
+            "Build.SUPPORTED_ABIS", "系统报告的 ABI 列表。",
         )
         fields.read("system.page_size_bytes", "系统页大小（字节）", "Os.sysconf(OsConstants._SC_PAGESIZE)") {
             Os.sysconf(OsConstants._SC_PAGESIZE).takeIf { it > 0 }?.toString()
@@ -58,11 +58,16 @@ class DeviceInfoCollector(context: Context) {
         collectCamera(fields)
         collectThermal(fields)
         collectBattery(fields)
-        fields.missing("process.ai_pid", "AI 进程 PID", "M1 未启动 AI 服务", "未接入独立 AI 进程。")
-        fields.missing("process.cpu", "进程 CPU 占用", "M1 未接入连续观测")
-        fields.missing("process.pss", "进程 PSS", "M1 未接入连续观测")
-        fields.missing("trace.perfetto", "Perfetto 数据源与事件", "M1 尚未执行设备 trace 探测", "不能由 API 等级或机型推断事件可用性。")
-        fields.missing("inference.backend", "模型后端能力", "M1 无模型及推理运行时", "需在 M2 通过实际加载、Run 和输出检查验证。")
+        fields.missing("process.ai_pid", "AI 进程 PID", "摘要读取当前进程", "服务 PID 可在实验页连接双进程通信测试后查看。")
+        fields.missing("process.cpu", "进程 CPU 占用", "单次设备摘要", "打开前摄与课堂系统状态可查看区间 CPU 占用。")
+        fields.read("process.pss", "本进程 PSS（KiB）", "android.os.Debug.getMemoryInfo",
+            "刷新摘要时采样；包括本进程独占内存以及按比例分摊的共享内存。") {
+            val memory = android.os.Debug.MemoryInfo()
+            android.os.Debug.getMemoryInfo(memory)
+            memory.totalPss.takeIf { it > 0 }?.toString()
+        }
+        fields.missing("trace.perfetto", "Perfetto 数据源与事件", "设备摘要未开启系统跟踪")
+        fields.missing("inference.backend", "模型后端能力", "设备摘要未运行模型", "普通版课堂前摄使用 ONNX Runtime CPU。")
         return DeviceSnapshot(startedAt, fields)
     }
 
@@ -73,9 +78,9 @@ class DeviceInfoCollector(context: Context) {
             "Context.checkSelfPermission(CAMERA)",
             "这里只查询公开能力元数据，不打开摄像头；权限状态以实时页为准。",
         )
-        fields.missing("camera.negotiated_size", "实际协商分辨率", "CameraX 尚未绑定", "下列尺寸均为候选能力，不是实际输出。")
-        fields.missing("camera.actual_fps", "实际帧率", "M1 未接收相机帧")
-        fields.missing("camera.actual_timestamp", "实际图像时间戳", "M1 未接收相机帧")
+        fields.missing("camera.negotiated_size", "实际协商分辨率", "设备摘要不绑定 CameraX", "下列尺寸均为候选能力，不是实际输出。")
+        fields.missing("camera.actual_fps", "实际帧率", "设备摘要不接收相机帧")
+        fields.missing("camera.actual_timestamp", "实际图像时间戳", "设备摘要不接收相机帧")
         val source = "CameraManager.cameraIdList + CameraCharacteristics.LENS_FACING"
         val manager = context.getSystemService(CameraManager::class.java)
         if (manager == null) {
@@ -127,7 +132,7 @@ class DeviceInfoCollector(context: Context) {
             characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]
                 ?.joinToString(", ") { "${it.lower}..${it.upper}" }?.ifBlank { null }
         }
-        fields.read("camera.$id.timestamp_source", "前摄 $id 时间戳来源", "CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE", "元数据声明；M1 没有采集帧，也未验证跨时钟时间对齐。") {
+        fields.read("camera.$id.timestamp_source", "前摄 $id 时间戳来源", "CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE", "相机元数据；实际帧的时间戳来自图像回调。") {
             when (val value = characteristics[CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE]) {
                 null -> null
                 CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME -> "REALTIME：与 elapsedRealtimeNanos 相同时间基准"
@@ -161,7 +166,7 @@ class DeviceInfoCollector(context: Context) {
 
     private fun collectBattery(fields: MutableList<DeviceField>) {
         val source = "Intent.ACTION_BATTERY_CHANGED sticky broadcast"
-        fields.missing("device.power_watts", "设备功耗", "M1 未接入功耗测量", "电池电量不等同于瞬时功耗。")
+        fields.missing("device.power_watts", "设备功耗", "设备摘要未测量功率", "电池电量不等同于瞬时功耗。")
         try {
             val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             if (intent == null) {

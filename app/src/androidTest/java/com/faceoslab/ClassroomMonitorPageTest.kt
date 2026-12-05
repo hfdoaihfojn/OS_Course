@@ -12,12 +12,24 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.faceoslab.camera.LiveScreen
 import com.faceoslab.camera.M3TestHooks
 import com.faceoslab.identity.ClassroomDemo
+import com.faceoslab.device.Availability
+import com.faceoslab.device.DeviceInfoCollector
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class ClassroomMonitorPageTest {
+    @Test fun snapshotReportsCurrentProcessMemory() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        var mainTid = 0
+        inst.runOnMainSync { mainTid = android.os.Process.myTid() }
+        val fields = DeviceInfoCollector(inst.targetContext).collect(mainTid).fields
+        val pss = fields.single { it.key == "process.pss" }
+        assertEquals(Availability.AVAILABLE, pss.status)
+        assertTrue(checkNotNull(pss.value).toLong() > 0)
+    }
+
     @Test fun countsBusyFrameAndClearsOnReopen() {
         val inst = InstrumentationRegistry.getInstrumentation()
         val context = inst.targetContext
@@ -37,16 +49,23 @@ class ClassroomMonitorPageTest {
                 scenario.onActivity { page = it }
                 assertTrue(ready.await(25, TimeUnit.SECONDS))
                 fun texts() = page.findViewById<ViewGroup>(android.R.id.content).descendants.filterIsInstance<TextView>()
-                fun awaitText(fragment: String) {
+                fun awaitLabel(description: String, matches: (String) -> Boolean) {
                     val end = SystemClock.elapsedRealtime() + 5000
                     var found = false
                     while (!found && SystemClock.elapsedRealtime() < end) {
-                        scenario.onActivity { found = texts().any { v -> v.isShown && fragment in v.text.toString() } }
+                        scenario.onActivity { found = texts().any { v -> v.isShown && matches(v.text.toString()) } }
                         if (!found) SystemClock.sleep(50)
                     }
-                    assertTrue(fragment, found)
+                    assertTrue(description, found)
                 }
+                fun awaitText(fragment: String) = awaitLabel(fragment) { fragment in it }
                 awaitText("准入 0 · 忙丢弃 0")
+                awaitText("回调至应用 P50 / P95：等待结果（最近 0 帧）")
+                awaitText("漏收绘制报告")
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val measuredBudget = Regex("窗口绘制超预算：\\d+/[1-9]\\d*")
+                    awaitLabel("收到窗口帧的有效绘制预算", measuredBudget::containsMatchIn)
+                }
                 M3TestHooks.beforeRun = { entered.countDown(); check(release.await(12, TimeUnit.SECONDS)) }
                 try {
                     page.consume(syntheticImage())

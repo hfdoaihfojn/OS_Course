@@ -160,8 +160,20 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 研究分数采集") } }
                     item { InfoCard("本地推理", if(classroomAvailable) "课堂演示可注册一位身份，查看活体与匹配结果。研究分数采集使用独立模板库。" else "前摄检测使用本地 SCRFD。研究入口可运行身份与活体模型。") }
                 }
-                1 -> item { InfoCard("本地身份模板", "模板加密保存，可注册采样与删除。身份/PAD阈值尚未标定，不用于认证。")
-                    Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)) }) { Text("管理本地模板") }
+                1 -> {
+                    if (classroomAvailable) item {
+                        InfoCard("课堂身份", "查看、注册或删除单身份课堂演示使用的本机模板。")
+                        Button(onClick = {
+                            activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)
+                                .putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true))
+                        }) { Text("管理课堂身份") }
+                    }
+                    item {
+                        InfoCard("研究模板库", "用于研究分数采集，与课堂身份分别加密保存。")
+                        OutlinedButton(onClick = {
+                            activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java))
+                        }) { Text("管理研究模板") }
+                    }
                 }
                 2 -> {
                     item { InfoCard("当前进程", "主进程 PID：${Process.myPid()}\n主线程 TID：$mainTid") }
