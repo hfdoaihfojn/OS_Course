@@ -119,6 +119,7 @@ class CameraIpcTest {
                             val state=row["state"]
                             journal.add(if(state=="MONITOR_SAMPLE") "sample" else "ledger",row)
                             when(state){
+                                "REMOTE_RESULT" -> if(row["digest"]!="NO_FACE")stop.compareAndSet(null,row["digest"].toString())
                                 "CAMERA_RESULT" -> if(row["summary"]=="NO_FACE") good.incrementAndGet()
                                     else stop.compareAndSet(null,row["summary"].toString())
                                 "TIMEOUT","FAILED_RUN","FAILED_EXECUTOR","DISCONNECTED","BINDING_DIED","TRANSPORT_UNCONFIRMED" ->

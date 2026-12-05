@@ -28,7 +28,7 @@ def geometry(row):
     return (w,h,angle,*row["crop"],*rows,*pixels)
 
 
-def audit(directory):
+def inspect(directory):
     seal = json.loads((directory/"seal.json").read_bytes())
     events = []
     for name in ("events.jsonl", "samples.jsonl"):
@@ -63,12 +63,36 @@ def audit(directory):
         chain=[e,sent[i],remote[i],physical[i]]
         need(len({(v["slot"],v["generation"]) for v in chain})==1 and all(a["ns"]<=b["ns"] for a,b in zip(chain,chain[1:])),"release order")
         need(sent[i]["length"]==byframe[offers[i]["frame"]]["rgb_bytes"],"sent length")
+    remote_results=keyed("REMOTE_RESULT")
+    for i,e in remote_results.items():
+        need(i in dispatched,"remote request")
+    stages=keyed("REMOTE_STAGES")
+    for i,e in remote_results.items():
+        if e["digest"]=="THREE_MODELS_RAN":
+            spans=json.loads(stages[i]["digest"])
+            need(all(k in spans and spans[k][1]>=spans[k][0] for k in
+                     ("ort_scrfd_500m_kps","ort_minifas_v2","ort_edgeface_xxs")),"missing model execution")
+    cancelled=keyed("CANCELLED_CLOSE")
+    for i,e in cancelled.items():
+        need(i in physical and e["physical_free"]==0 and e["ns"]<=physical[i]["ns"],"cancel ownership")
     results=keyed("CAMERA_RESULT")
+    for i,e in keyed("UI_APPLIED").items():
+        need(i in results and binding(e)==binding(results[i]) and i not in cancelled,"stale UI")
     for i,e in results.items():
-        need(e["summary"]=="NO_FACE" and binding(e)==binding(offers[i]) and i in dispatched,"wall outcome/frame")
-    need(len(results)>=3 and len(states("REMOTE_CLOSED"))==len(states("UNBOUND"))==1,"results and close")
+        need(e["summary"]==remote_results[i]["digest"] and binding(e)==binding(offers[i]) and i in dispatched,"wall outcome/frame")
+    need(len(states("REMOTE_CLOSED"))==len(states("UNBOUND"))==1,"results and close")
     need(not any(states(s) for s in ("TIMEOUT","FAILED_RUN","FAILED_EXECUTOR","DISCONNECTED","BINDING_DIED","TRANSPORT_UNCONFIRMED")),"error")
-    return dict(session=sessions.pop(),config=list(configs.pop()),proxies=len(proxies),results=len(results),dispatch=len(dispatched),physical=len(physical),formal_samples=0)
+    return dict(session=sessions.pop(),config=list(configs.pop()),proxies=len(proxies),results=len(results),dispatch=len(dispatched),physical=len(physical),formal_samples=0, outcomes={i:e["digest"] for i,e in remote_results.items()},cancelled=list(cancelled))
+
+
+def wall_gate(report):
+    need(report["results"]>=3 and all(status=="NO_FACE" for status in report["outcomes"].values()),"strict wall gate")
+
+
+def audit(directory):
+    report=inspect(directory)
+    wall_gate(report)
+    return report
 
 
 if __name__=="__main__":
