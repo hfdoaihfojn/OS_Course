@@ -26,7 +26,7 @@ class DetectedInputsTest {
         assertEquals(0f,output[0],0f)
     }
     @Test fun distortedFivePointsRejectBeforeDownstream() {
-        val distorted=points.copyOf().also { it[0]+=80f }
+        val distorted=points.copyOf().also { it[4]+=45f }
         assertTrue(FaceAlignment.fit(distorted).rmse>5.0)
         val result=detectedInputs(image,listOf(face.copy(points=distorted))){_,_->error("downstream ran")}
         assertEquals("POOR_GEOMETRY",result.status)
