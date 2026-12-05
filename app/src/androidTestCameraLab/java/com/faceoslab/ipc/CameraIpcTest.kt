@@ -142,6 +142,66 @@ class CameraIpcTest {
         }
     }
 
+    /** Read the pinned camera-view 1.4.2 state without adding a rotation listener or setting a target. */
+    @Test fun coldRotationTimeline() {
+        val args=InstrumentationRegistry.getArguments()
+        require(args.getString("wallReady")=="yes")
+        val count=checkNotNull(args.getString("bindings")).toInt()
+        require(count in 1..2)
+        val dir=File(ctx.filesDir,"rotation-"+java.util.UUID.randomUUID())
+        check(dir.mkdir())
+        val rows=java.util.concurrent.ConcurrentLinkedQueue<Map<String,Any>>()
+        val cameraClass=androidx.camera.view.CameraController::class.java
+        fun field(type:Class<*>,name:String)=type.getDeclaredField(name).apply{isAccessible=true}
+        val controllerField=field(CameraDiagnosticActivity::class.java,"controller")
+        val analysisField=field(cameraClass,"mImageAnalysis")
+        val providerField=field(cameraClass,"mRotationProvider")
+        fun save(){File(dir,"timeline.json").writeText(org.json.JSONArray(rows.map{JSONObject(it)}).toString())}
+        try {activity().use { page ->
+            repeat(count){ index ->
+                val frames=java.util.concurrent.atomic.AtomicInteger()
+                val begin=SystemClock.elapsedRealtimeNanos()
+                lateinit var gateway:PoolGateway
+                lateinit var sample:()->Unit
+                page.onActivity { activity ->
+                    activity.startDiagnostic(benchmarkMode="regular",exactPreflight=true,rotationFrame={image ->
+                        val n=frames.incrementAndGet()
+                        rows.add(mapOf("bind" to index,"ns" to SystemClock.elapsedRealtimeNanos(),"kind" to "frame",
+                            "frame" to n,"rotation" to image.imageInfo.rotationDegrees,"width" to image.width,"height" to image.height))
+                    })
+                    gateway=checkNotNull(activity.activeGateway())
+                    val ctl=controllerField.get(activity) as androidx.camera.view.CameraController
+                    val provider=providerField.get(ctl)
+                    val listener=field(provider.javaClass,"mOrientationListener").get(provider)
+                    val rotation=field(listener.javaClass,"mRotation")
+                    sample={
+                        val analysis=analysisField.get(ctl) as androidx.camera.core.ImageAnalysis
+                        val info=ctl.cameraInfo
+                        val target=analysis.targetRotation
+                        rows.add(mapOf("bind" to index,"kind" to "state","ns" to SystemClock.elapsedRealtimeNanos(),
+                            "display" to activity.windowManager.defaultDisplay.rotation,
+                            "target" to target,"provider" to rotation.getInt(listener),
+                            "sensor_at_0" to (info?.getSensorRotationDegrees(0) ?: -1),
+                            "expected" to (info?.getSensorRotationDegrees(target) ?: -1),
+                            "pid" to Process.myPid(),"session" to gateway.session))
+                    }
+                    sample()
+                }
+                try {
+                    val deadline=begin+8_000_000_000L
+                    while(frames.get()<40 && SystemClock.elapsedRealtimeNanos()<deadline){
+                        page.onActivity{sample()};Thread.sleep(10)
+                    }
+                    assertTrue("insufficient frames",frames.get()>=10)
+                } finally {
+                    page.onActivity{sample();it.stopDiagnostic("旋转短测结束")}
+                    waitFor("release"){gateway.workersShutdown() && gateway.localDescriptors()==0}
+                    page.page.analyzerBarrier().get(5,java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+        }} finally {save()}
+    }
+
     @Test fun formalCameraWindow() {
         val args=InstrumentationRegistry.getArguments()
         require(args.getString("wallReady")=="yes")

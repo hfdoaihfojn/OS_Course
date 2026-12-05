@@ -98,6 +98,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         benchmarkMode:String?=null,
         exactPreflight:Boolean=false,
         expectedRotation:Int?=null,
+        rotationFrame:((ImageProxy)->Unit)?=null,
         observe:(Map<String,Any>) -> Unit = {}
     ) {
         if(pool!=null)return
@@ -170,7 +171,10 @@ class CameraDiagnosticActivity : ComponentActivity() {
                     .setResolutionFilter { sizes, _ -> sizes.filter { it.width==640 && it.height==480 } }.build()
             } else if(benchmarkMode!=null)camera.imageAnalysisTargetSize=CameraController.OutputSize(android.util.Size(640,480))
             camera.imageAnalysisBackpressureStrategy=ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver,exactPreflight,expectedRotation) }
+            camera.setImageAnalysisAnalyzer(analysis){ image ->
+                if(rotationFrame==null) consume(gateway,image,fixture,proxyObserver,exactPreflight,expectedRotation)
+                else try { rotationFrame(image) } finally { image.close() }
+            }
             preview.controller=camera
             camera.bindToLifecycle(this)
             val initialization=camera.initializationFuture
