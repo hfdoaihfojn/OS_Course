@@ -1,0 +1,266 @@
+{
+  "missing_scenes": [],
+  "groups": [
+    {
+      "scene": "SCREEN",
+      "template_version": 1,
+      "local_stop_reasons": {
+        "WINDOW_COMPLETE": 3
+      },
+      "complete_attempts": 3,
+      "frames": 50,
+      "row_errors": 0,
+      "state_disagreements": 0,
+      "face_count_disagreements": 0,
+      "off": {
+        "frame_states": {
+          "NO_FACE": 10,
+          "INSUFFICIENT": 18,
+          "ATTACK_SUSPECTED": 22
+        },
+        "attempt_outcomes": {
+          "ever_matched": 0,
+          "ever_stable_live": 0,
+          "ever_attack": 2,
+          "ever_unknown": 0,
+          "neither_live_nor_attack": 1,
+          "both_live_and_attack": 0
+        }
+      },
+      "on": {
+        "frame_states": {
+          "NO_FACE": 10,
+          "INSUFFICIENT": 18,
+          "ATTACK_SUSPECTED": 22
+        },
+        "attempt_outcomes": {
+          "ever_matched": 0,
+          "ever_stable_live": 0,
+          "ever_attack": 2,
+          "ever_unknown": 0,
+          "neither_live_nor_attack": 1,
+          "both_live_and_attack": 0
+        }
+      },
+      "paired_attempts": {
+        "ever_matched": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        },
+        "ever_stable_live": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        },
+        "ever_attack": {
+          "both": 2,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 1
+        },
+        "ever_unknown": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        }
+      },
+      "known_face_counts": {
+        "pairs": 50,
+        "different": 0,
+        "unavailable": 0
+      },
+      "pad": {
+        "both_available": 40,
+        "one_available": 0,
+        "neither_available": 10,
+        "nonzero_differences": 0,
+        "max_abs_difference": 0.0
+      },
+      "cosine": {
+        "both_available": 40,
+        "one_available": 0,
+        "neither_available": 10,
+        "nonzero_differences": 20,
+        "max_abs_difference": 8.57679725965177e-05
+      }
+    },
+    {
+      "scene": "SELF",
+      "template_version": 1,
+      "local_stop_reasons": {
+        "WINDOW_COMPLETE": 3
+      },
+      "complete_attempts": 3,
+      "frames": 46,
+      "row_errors": 0,
+      "state_disagreements": 0,
+      "face_count_disagreements": 0,
+      "off": {
+        "frame_states": {
+          "INSUFFICIENT": 12,
+          "MATCH": 34
+        },
+        "attempt_outcomes": {
+          "ever_matched": 3,
+          "ever_stable_live": 3,
+          "ever_attack": 0,
+          "ever_unknown": 0,
+          "neither_live_nor_attack": 0,
+          "both_live_and_attack": 0
+        }
+      },
+      "on": {
+        "frame_states": {
+          "INSUFFICIENT": 12,
+          "MATCH": 34
+        },
+        "attempt_outcomes": {
+          "ever_matched": 3,
+          "ever_stable_live": 3,
+          "ever_attack": 0,
+          "ever_unknown": 0,
+          "neither_live_nor_attack": 0,
+          "both_live_and_attack": 0
+        }
+      },
+      "paired_attempts": {
+        "ever_matched": {
+          "both": 3,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 0
+        },
+        "ever_stable_live": {
+          "both": 3,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 0
+        },
+        "ever_attack": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        },
+        "ever_unknown": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        }
+      },
+      "known_face_counts": {
+        "pairs": 46,
+        "different": 0,
+        "unavailable": 0
+      },
+      "pad": {
+        "both_available": 46,
+        "one_available": 0,
+        "neither_available": 0,
+        "nonzero_differences": 0,
+        "max_abs_difference": 0.0
+      },
+      "cosine": {
+        "both_available": 46,
+        "one_available": 0,
+        "neither_available": 0,
+        "nonzero_differences": 26,
+        "max_abs_difference": 3.6217000907279306e-05
+      }
+    },
+    {
+      "scene": "UNKNOWN",
+      "template_version": 1,
+      "local_stop_reasons": {
+        "WINDOW_COMPLETE": 3
+      },
+      "complete_attempts": 3,
+      "frames": 87,
+      "row_errors": 0,
+      "state_disagreements": 0,
+      "face_count_disagreements": 0,
+      "off": {
+        "frame_states": {
+          "INSUFFICIENT": 41,
+          "UNKNOWN": 42,
+          "NO_FACE": 3,
+          "QUALITY_REJECT": 1
+        },
+        "attempt_outcomes": {
+          "ever_matched": 0,
+          "ever_stable_live": 3,
+          "ever_attack": 0,
+          "ever_unknown": 3,
+          "neither_live_nor_attack": 0,
+          "both_live_and_attack": 0
+        }
+      },
+      "on": {
+        "frame_states": {
+          "INSUFFICIENT": 41,
+          "UNKNOWN": 42,
+          "NO_FACE": 3,
+          "QUALITY_REJECT": 1
+        },
+        "attempt_outcomes": {
+          "ever_matched": 0,
+          "ever_stable_live": 3,
+          "ever_attack": 0,
+          "ever_unknown": 3,
+          "neither_live_nor_attack": 0,
+          "both_live_and_attack": 0
+        }
+      },
+      "paired_attempts": {
+        "ever_matched": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        },
+        "ever_stable_live": {
+          "both": 3,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 0
+        },
+        "ever_attack": {
+          "both": 0,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 3
+        },
+        "ever_unknown": {
+          "both": 3,
+          "off_only": 0,
+          "on_only": 0,
+          "neither": 0
+        }
+      },
+      "known_face_counts": {
+        "pairs": 87,
+        "different": 0,
+        "unavailable": 0
+      },
+      "pad": {
+        "both_available": 83,
+        "one_available": 0,
+        "neither_available": 4,
+        "nonzero_differences": 0,
+        "max_abs_difference": 0.0
+      },
+      "cosine": {
+        "both_available": 83,
+        "one_available": 0,
+        "neither_available": 4,
+        "nonzero_differences": 35,
+        "max_abs_difference": 3.8641582740084335e-05
+      }
+    }
+  ]
+}

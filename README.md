@@ -4,7 +4,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
-独立重建记录对应 `d8454c4`。课堂版最近在电脑上补了启动图标与诊断跟踪收尾。未注册者的 E1 窗口须先在手机原版本完成并导出，再更新安装。[源码与模型重建](docs/course-delivery.md#从-git-源码构建普通版) · [K90 八项课堂核查顺序](docs/k90-classroom-check.md)
+独立重建记录对应 `d8454c4`。课堂版最近在电脑上补了启动图标与诊断跟踪收尾。E1 三组现场数据已在手机原安装导出，九份回执逐份核验一致。[源码与模型重建](docs/course-delivery.md#从-git-源码构建普通版) · [K90 八项课堂核查顺序](docs/k90-classroom-check.md)
 
 等待 E1 第三组期间，电脑已补两项课堂功能。“实验 → K90 实验回放 → 丢旧帧还是丢新帧”增加相同分派机会下的队列积压对照；“推理服务退出与重连”在新会话验证成功后显示恢复耗时与前后服务 PID。回放可先在电脑阅读，新版应用待 K90 验证。[桌面回放](app/src/main/assets/course/replay.html) · [恢复指标口径](docs/acceptance-m5d.md#判据与边界)
 
@@ -14,7 +14,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 电脑构建的课堂版在“前摄 → 系统状态”显示当前帧的任务进度，并按最近 120 个已应用结果汇总检测、活体、特征耗时。预览边缘的人脸检测分数使用带底色的标签。[现场核查口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查) · [屏幕照片未形成判定的一例](docs/evidence/m6/e1-field-k90/INDEX.md#一例屏幕照片为何没有判成攻击)
 
-普通 debug 包的“实验 → 推理服务退出与重连”支持重复运行固定输入，查看 IPC 计数与耗时，并分别模拟服务退出、请求超时。电脑端已实现，K90 验证安排在 E1 未注册者测完并导出后。[M5d 操作及验收口径](docs/acceptance-m5d.md) · [E1 已有两组的匿名对照表](docs/evidence/m6/e1-field-k90/field-summary-2groups.md)
+普通 debug 包的“实验 → 推理服务退出与重连”支持重复运行固定输入，查看 IPC 计数与耗时，并分别模拟服务退出、请求超时。电脑端已实现，K90 验证安排在 E1 未注册者测完并导出后。[M5d 操作及验收口径](docs/acceptance-m5d.md) · [E1 三组匿名对照表](docs/evidence/m6/e1-field-k90/field-summary-3groups.md)
 
 新版普通包的“实时 → 单身份课堂演示”集中提供注册和前摄匹配。识别结论、同帧耗时与可展开的系统读数分区显示，横屏可并排观察预览和读数。该布局已在电脑构建，现场 K90 保留当前 E1 版本。[操作与待核查项](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
 
@@ -24,7 +24,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 课堂前摄面板还可查看实际单许可信号量、忙丢弃率和同一帧从回调到界面应用的四段耗时。现场使用的 K90 仍保留原 E1 版本。[帧许可实现](app/src/main/java/com/faceoslab/camera/CameraFrameGate.kt) · [I/O 时序口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
 
-2026-12-05 · K90 已完成本人和屏幕照片各 3 次 E1 现场对照。图优化开关两侧在 96 对同帧上的检测人数及最终判定一致，未注册者待测。[两组现场结果](docs/evidence/m6/e1-field-k90/INDEX.md#12-月-5-日现场结果)
+2026-12-05 · K90 已完成三组各 3 次 E1 现场对照。183 对同帧的检测人数和最终判定均一致。未注册真人 3/3 曾明确判未知，0/3 误接。[三组完整结果](docs/evidence/m6/e1-field-k90/INDEX.md#三组完整现场结果)
 
 2026-12-05 · K90 普通版“实时 → E1 同帧对照”已可分时段进行本人、未注册者及本人屏幕照片测试；每次在内存中对同一帧运行两种配置。[现场步骤](docs/evidence/m6/e1-field-k90/protocol.md) · [安装与合成验证](docs/evidence/m6/e1-field-k90/INDEX.md)
 
