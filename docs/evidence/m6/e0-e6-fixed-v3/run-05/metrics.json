@@ -1,0 +1,984 @@
+{
+  "camera": {
+    "raw_geometry": [
+      640,
+      480,
+      0
+    ],
+    "proxies": 223,
+    "window_proxies": 151,
+    "proxy_outcomes": {
+      "OFFERED": 222,
+      "SKIPPED": 1
+    },
+    "durations": {
+      "conversion_ms": {
+        "n": 24,
+        "mean": 27.85931641666667,
+        "p50": 27.676614,
+        "p95": 28.071719
+      },
+      "callback_to_ui_ms": {
+        "n": 24,
+        "mean": 289.50601766666665,
+        "p50": 288.450521,
+        "p95": 305.747344
+      },
+      "kernel_submission_to_accept_ms": {
+        "n": 24,
+        "mean": 0.6663216666666667,
+        "p50": 0.587344,
+        "p95": 0.770625
+      },
+      "release_after_remote_ms": {
+        "n": 24,
+        "mean": 1.3715256666666666,
+        "p50": 1.350156,
+        "p95": 1.817448
+      }
+    },
+    "resources": {
+      "main_proc": {
+        "cpu_pct": {
+          "n": 9,
+          "mean": 114.13954716619656,
+          "p50": 113.59168416766364,
+          "p95": 120.3658383241245
+        },
+        "pss_kib": {
+          "n": 9,
+          "mean": 134312.55555555556,
+          "p50": 132724,
+          "p95": 147653
+        },
+        "fd": {
+          "n": 9,
+          "mean": 304.6666666666667,
+          "p50": 305,
+          "p95": 306
+        },
+        "threads": {
+          "n": 9,
+          "mean": 47.0,
+          "p50": 47,
+          "p95": 47
+        }
+      },
+      "service_proc": {
+        "cpu_pct": {
+          "n": 9,
+          "mean": 124.02840625725993,
+          "p50": 126.45618730437552,
+          "p95": 129.88403162891626
+        },
+        "pss_kib": {
+          "n": 9,
+          "mean": 148063.66666666666,
+          "p50": 144657,
+          "p95": 159384
+        },
+        "fd": {
+          "n": 9,
+          "mean": 119.0,
+          "p50": 119,
+          "p95": 119
+        },
+        "threads": {
+          "n": 9,
+          "mean": 17.0,
+          "p50": 17,
+          "p95": 17
+        }
+      }
+    },
+    "paired_resource_n": 9,
+    "joined": {
+      "68": {
+        "frame": 68,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126651735669805,
+        "callback_ns": 126651853517977,
+        "convert_start": 126651853538446,
+        "convert_end": 126651879449644,
+        "close_ns": 126651879504904,
+        "ui_ns": 126652121428862,
+        "binder_sent_ns": 126651924576779,
+        "accepted_ns": 126651927151415,
+        "remote_released_ns": 126652119732612,
+        "physical_ns": 126652121345477,
+        "ort": {
+          "pre_scrfd": [
+            126651927748133,
+            126652040406675
+          ],
+          "ort_scrfd_500m_kps": [
+            126652067607717,
+            126652104103446
+          ],
+          "decode_scrfd": [
+            126652109336206,
+            126652113586310
+          ]
+        }
+      },
+      "74": {
+        "frame": 74,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126651935664232,
+        "callback_ns": 126652049357456,
+        "convert_start": 126652049417092,
+        "convert_end": 126652075979644,
+        "close_ns": 126652076029175,
+        "ui_ns": 126652325756362,
+        "binder_sent_ns": 126652122243810,
+        "accepted_ns": 126652122841831,
+        "remote_released_ns": 126652324420164,
+        "physical_ns": 126652325560425,
+        "ort": {
+          "pre_scrfd": [
+            126652123508706,
+            126652239527092
+          ],
+          "ort_scrfd_500m_kps": [
+            126652268686154,
+            126652306709071
+          ],
+          "decode_scrfd": [
+            126652313502560,
+            126652319106258
+          ]
+        }
+      },
+      "80": {
+        "frame": 80,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126652135658607,
+        "callback_ns": 126652239525008,
+        "convert_start": 126652239543550,
+        "convert_end": 126652267220164,
+        "close_ns": 126652267251779,
+        "ui_ns": 126652537010321,
+        "binder_sent_ns": 126652326167612,
+        "accepted_ns": 126652326670737,
+        "remote_released_ns": 126652535359487,
+        "physical_ns": 126652536860737,
+        "ort": {
+          "pre_scrfd": [
+            126652327369279,
+            126652450483237
+          ],
+          "ort_scrfd_500m_kps": [
+            126652479191571,
+            126652517345216
+          ],
+          "decode_scrfd": [
+            126652523653393,
+            126652529232456
+          ]
+        }
+      },
+      "87": {
+        "frame": 87,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126652368985430,
+        "callback_ns": 126652473547873,
+        "convert_start": 126652473563341,
+        "convert_end": 126652501263810,
+        "close_ns": 126652501321414,
+        "ui_ns": 126652747659123,
+        "binder_sent_ns": 126652537686206,
+        "accepted_ns": 126652538246883,
+        "remote_released_ns": 126652746089435,
+        "physical_ns": 126652747481623,
+        "ort": {
+          "pre_scrfd": [
+            126652538848550,
+            126652661320216
+          ],
+          "ort_scrfd_500m_kps": [
+            126652689978446,
+            126652727929175
+          ],
+          "decode_scrfd": [
+            126652734231675,
+            126652739802716
+          ]
+        }
+      },
+      "93": {
+        "frame": 93,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126652568979805,
+        "callback_ns": 126652670834018,
+        "convert_start": 126652670852821,
+        "convert_end": 126652698483966,
+        "close_ns": 126652698534800,
+        "ui_ns": 126652959284539,
+        "binder_sent_ns": 126652748355529,
+        "accepted_ns": 126652748918498,
+        "remote_released_ns": 126652957673550,
+        "physical_ns": 126652959130477,
+        "ort": {
+          "pre_scrfd": [
+            126652749607977,
+            126652872630373
+          ],
+          "ort_scrfd_500m_kps": [
+            126652901076727,
+            126652939062300
+          ],
+          "decode_scrfd": [
+            126652945635373,
+            126652951217039
+          ]
+        }
+      },
+      "99": {
+        "frame": 99,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126652768974232,
+        "callback_ns": 126652876085216,
+        "convert_start": 126652876117300,
+        "convert_end": 126652903736675,
+        "close_ns": 126652903815685,
+        "ui_ns": 126653173793862,
+        "binder_sent_ns": 126652960935060,
+        "accepted_ns": 126652961547300,
+        "remote_released_ns": 126653172338914,
+        "physical_ns": 126653173682299,
+        "ort": {
+          "pre_scrfd": [
+            126652962128497,
+            126653085996883
+          ],
+          "ort_scrfd_500m_kps": [
+            126653114290216,
+            126653153836935
+          ],
+          "decode_scrfd": [
+            126653160382925,
+            126653165966362
+          ]
+        }
+      },
+      "106": {
+        "frame": 106,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126653002301003,
+        "callback_ns": 126653109572352,
+        "convert_start": 126653109603289,
+        "convert_end": 126653137523914,
+        "close_ns": 126653137614279,
+        "ui_ns": 126653385125372,
+        "binder_sent_ns": 126653174338549,
+        "accepted_ns": 126653174890529,
+        "remote_released_ns": 126653383648393,
+        "physical_ns": 126653384998549,
+        "ort": {
+          "pre_scrfd": [
+            126653175520841,
+            126653298370633
+          ],
+          "ort_scrfd_500m_kps": [
+            126653327085529,
+            126653365202404
+          ],
+          "decode_scrfd": [
+            126653371504331,
+            126653377093654
+          ]
+        }
+      },
+      "112": {
+        "frame": 112,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126653202295430,
+        "callback_ns": 126653309146206,
+        "convert_start": 126653309179747,
+        "convert_end": 126653336836987,
+        "close_ns": 126653336928654,
+        "ui_ns": 126653596426883,
+        "binder_sent_ns": 126653385688289,
+        "accepted_ns": 126653386326831,
+        "remote_released_ns": 126653595284018,
+        "physical_ns": 126653596306258,
+        "ort": {
+          "pre_scrfd": [
+            126653386979695,
+            126653510396466
+          ],
+          "ort_scrfd_500m_kps": [
+            126653538780268,
+            126653576912299
+          ],
+          "decode_scrfd": [
+            126653583181362,
+            126653588770581
+          ]
+        }
+      },
+      "118": {
+        "frame": 118,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126653402289805,
+        "callback_ns": 126653501078497,
+        "convert_start": 126653501105789,
+        "convert_end": 126653528735945,
+        "close_ns": 126653528772664,
+        "ui_ns": 126653806817195,
+        "binder_sent_ns": 126653596776622,
+        "accepted_ns": 126653597101726,
+        "remote_released_ns": 126653805377976,
+        "physical_ns": 126653806656883,
+        "ort": {
+          "pre_scrfd": [
+            126653597540737,
+            126653720437924
+          ],
+          "ort_scrfd_500m_kps": [
+            126653749075945,
+            126653787063497
+          ],
+          "decode_scrfd": [
+            126653793343653,
+            126653798918497
+          ]
+        }
+      },
+      "125": {
+        "frame": 125,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126653635616628,
+        "callback_ns": 126653745156883,
+        "convert_start": 126653745172612,
+        "convert_end": 126653772897508,
+        "close_ns": 126653772944278,
+        "ui_ns": 126654018775528,
+        "binder_sent_ns": 126653807367872,
+        "accepted_ns": 126653808138497,
+        "remote_released_ns": 126654017380476,
+        "physical_ns": 126654018600633,
+        "ort": {
+          "pre_scrfd": [
+            126653808964122,
+            126653932140737
+          ],
+          "ort_scrfd_500m_kps": [
+            126653960836258,
+            126653999071310
+          ],
+          "decode_scrfd": [
+            126654005547455,
+            126654011122455
+          ]
+        }
+      },
+      "131": {
+        "frame": 131,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126653835611003,
+        "callback_ns": 126653936120268,
+        "convert_start": 126653936147976,
+        "convert_end": 126653963850841,
+        "close_ns": 126653963911049,
+        "ui_ns": 126654236065841,
+        "binder_sent_ns": 126654019715789,
+        "accepted_ns": 126654020367716,
+        "remote_released_ns": 126654234405685,
+        "physical_ns": 126654235785060,
+        "ort": {
+          "pre_scrfd": [
+            126654021018914,
+            126654149066362
+          ],
+          "ort_scrfd_500m_kps": [
+            126654177919278,
+            126654215987299
+          ],
+          "decode_scrfd": [
+            126654222289695,
+            126654227864382
+          ]
+        }
+      },
+      "137": {
+        "frame": 137,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126654035605430,
+        "callback_ns": 126654138315476,
+        "convert_start": 126654138334018,
+        "convert_end": 126654165978393,
+        "close_ns": 126654166013549,
+        "ui_ns": 126654447706205,
+        "binder_sent_ns": 126654236618966,
+        "accepted_ns": 126654237237872,
+        "remote_released_ns": 126654445896257,
+        "physical_ns": 126654447713705,
+        "ort": {
+          "pre_scrfd": [
+            126654237965372,
+            126654361000841
+          ],
+          "ort_scrfd_500m_kps": [
+            126654389242299,
+            126654427233757
+          ],
+          "decode_scrfd": [
+            126654433792507,
+            126654439378757
+          ]
+        }
+      },
+      "144": {
+        "frame": 144,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126654268932253,
+        "callback_ns": 126654371880476,
+        "convert_start": 126654371896726,
+        "convert_end": 126654399573601,
+        "close_ns": 126654399630997,
+        "ui_ns": 126654663781361,
+        "binder_sent_ns": 126654448470789,
+        "accepted_ns": 126654449031309,
+        "remote_released_ns": 126654662096049,
+        "physical_ns": 126654663566414,
+        "ort": {
+          "pre_scrfd": [
+            126654449642872,
+            126654576803028
+          ],
+          "ort_scrfd_500m_kps": [
+            126654605539278,
+            126654643711674
+          ],
+          "decode_scrfd": [
+            126654650017768,
+            126654655617664
+          ]
+        }
+      },
+      "150": {
+        "frame": 150,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126654468926628,
+        "callback_ns": 126654575581466,
+        "convert_start": 126654575614226,
+        "convert_end": 126654603337039,
+        "close_ns": 126654603382664,
+        "ui_ns": 126654879866101,
+        "binder_sent_ns": 126654664240736,
+        "accepted_ns": 126654664785528,
+        "remote_released_ns": 126654878454330,
+        "physical_ns": 126654879680580,
+        "ort": {
+          "pre_scrfd": [
+            126654665432716,
+            126654793602403
+          ],
+          "ort_scrfd_500m_kps": [
+            126654821904226,
+            126654859860216
+          ],
+          "decode_scrfd": [
+            126654866296153,
+            126654871893341
+          ]
+        }
+      },
+      "157": {
+        "frame": 157,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126654702253399,
+        "callback_ns": 126654808202507,
+        "convert_start": 126654808218601,
+        "convert_end": 126654835893757,
+        "close_ns": 126654835936934,
+        "ui_ns": 126655091441934,
+        "binder_sent_ns": 126654880336570,
+        "accepted_ns": 126654880947143,
+        "remote_released_ns": 126655090009226,
+        "physical_ns": 126655091304018,
+        "ort": {
+          "pre_scrfd": [
+            126654881628861,
+            126655004940632
+          ],
+          "ort_scrfd_500m_kps": [
+            126655033278809,
+            126655071268132
+          ],
+          "decode_scrfd": [
+            126655077556153,
+            126655083132611
+          ]
+        }
+      },
+      "163": {
+        "frame": 163,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126654902247826,
+        "callback_ns": 126655007994330,
+        "convert_start": 126655008020997,
+        "convert_end": 126655042162768,
+        "close_ns": 126655042242038,
+        "ui_ns": 126655303468132,
+        "binder_sent_ns": 126655092114226,
+        "accepted_ns": 126655092756674,
+        "remote_released_ns": 126655301861205,
+        "physical_ns": 126655303257611,
+        "ort": {
+          "pre_scrfd": [
+            126655093746257,
+            126655217004642
+          ],
+          "ort_scrfd_500m_kps": [
+            126655245389070,
+            126655283548809
+          ],
+          "decode_scrfd": [
+            126655289824174,
+            126655295412767
+          ]
+        }
+      },
+      "170": {
+        "frame": 170,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126655135574649,
+        "callback_ns": 126655237859486,
+        "convert_start": 126655237878549,
+        "convert_end": 126655265588705,
+        "close_ns": 126655265641517,
+        "ui_ns": 126655515094330,
+        "binder_sent_ns": 126655304145736,
+        "accepted_ns": 126655304730997,
+        "remote_released_ns": 126655512820424,
+        "physical_ns": 126655514754069,
+        "ort": {
+          "pre_scrfd": [
+            126655305344799,
+            126655428064226
+          ],
+          "ort_scrfd_500m_kps": [
+            126655456468288,
+            126655494525267
+          ],
+          "decode_scrfd": [
+            126655500757142,
+            126655506330892
+          ]
+        }
+      },
+      "176": {
+        "frame": 176,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126655335569024,
+        "callback_ns": 126655440519851,
+        "convert_start": 126655440539278,
+        "convert_end": 126655468610997,
+        "close_ns": 126655468661778,
+        "ui_ns": 126655726575059,
+        "binder_sent_ns": 126655515431153,
+        "accepted_ns": 126655515946309,
+        "remote_released_ns": 126655724917038,
+        "physical_ns": 126655726320528,
+        "ort": {
+          "pre_scrfd": [
+            126655516545528,
+            126655640333132
+          ],
+          "ort_scrfd_500m_kps": [
+            126655668505996,
+            126655706521413
+          ],
+          "decode_scrfd": [
+            126655712759121,
+            126655718342819
+          ]
+        }
+      },
+      "182": {
+        "frame": 182,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126655535563451,
+        "callback_ns": 126655641302715,
+        "convert_start": 126655641318601,
+        "convert_end": 126655669126049,
+        "close_ns": 126655669161934,
+        "ui_ns": 126655938637142,
+        "binder_sent_ns": 126655727031361,
+        "accepted_ns": 126655727618705,
+        "remote_released_ns": 126655937065788,
+        "physical_ns": 126655938517611,
+        "ort": {
+          "pre_scrfd": [
+            126655728243392,
+            126655852052298
+          ],
+          "ort_scrfd_500m_kps": [
+            126655880545059,
+            126655918563184
+          ],
+          "decode_scrfd": [
+            126655924897403,
+            126655930486986
+          ]
+        }
+      },
+      "189": {
+        "frame": 189,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126655768890222,
+        "callback_ns": 126655876043548,
+        "convert_start": 126655876076569,
+        "convert_end": 126655903694851,
+        "close_ns": 126655903777038,
+        "ui_ns": 126656150566517,
+        "binder_sent_ns": 126655939588236,
+        "accepted_ns": 126655940278548,
+        "remote_released_ns": 126656149205840,
+        "physical_ns": 126656150317871,
+        "ort": {
+          "pre_scrfd": [
+            126655940911153,
+            126656064024642
+          ],
+          "ort_scrfd_500m_kps": [
+            126656092326673,
+            126656130496309
+          ],
+          "decode_scrfd": [
+            126656136964382,
+            126656142549486
+          ]
+        }
+      },
+      "195": {
+        "frame": 195,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126655968884649,
+        "callback_ns": 126656078177611,
+        "convert_start": 126656078243653,
+        "convert_end": 126656105872559,
+        "close_ns": 126656105918913,
+        "ui_ns": 126656361702975,
+        "binder_sent_ns": 126656150906048,
+        "accepted_ns": 126656151450371,
+        "remote_released_ns": 126656360389642,
+        "physical_ns": 126656361511100,
+        "ort": {
+          "pre_scrfd": [
+            126656152009955,
+            126656275367871
+          ],
+          "ort_scrfd_500m_kps": [
+            126656303876152,
+            126656341840007
+          ],
+          "decode_scrfd": [
+            126656348088600,
+            126656353660892
+          ]
+        }
+      },
+      "201": {
+        "frame": 201,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126656168879024,
+        "callback_ns": 126656269336048,
+        "convert_start": 126656269356673,
+        "convert_end": 126656297169850,
+        "close_ns": 126656297204538,
+        "ui_ns": 126656575083392,
+        "binder_sent_ns": 126656362072767,
+        "accepted_ns": 126656362446777,
+        "remote_released_ns": 126656573681986,
+        "physical_ns": 126656574966257,
+        "ort": {
+          "pre_scrfd": [
+            126656362965319,
+            126656486611777
+          ],
+          "ort_scrfd_500m_kps": [
+            126656516956309,
+            126656555058132
+          ],
+          "decode_scrfd": [
+            126656561393132,
+            126656566975527
+          ]
+        }
+      },
+      "208": {
+        "frame": 208,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126656402205847,
+        "callback_ns": 126656500580215,
+        "convert_start": 126656500595475,
+        "convert_end": 126656528294850,
+        "close_ns": 126656528342298,
+        "ui_ns": 126656791433861,
+        "binder_sent_ns": 126656575645007,
+        "accepted_ns": 126656576378392,
+        "remote_released_ns": 126656789915736,
+        "physical_ns": 126656791200423,
+        "ort": {
+          "pre_scrfd": [
+            126656576995996,
+            126656704591256
+          ],
+          "ort_scrfd_500m_kps": [
+            126656733052090,
+            126656771061256
+          ],
+          "decode_scrfd": [
+            126656777526465,
+            126656783108184
+          ]
+        }
+      },
+      "214": {
+        "frame": 214,
+        "epoch": 2,
+        "camera_session": "feae1e8f-1b3c-4cb8-807e-ec54d740a9a8",
+        "sensor_ns": 126656602200222,
+        "callback_ns": 126656703771673,
+        "convert_start": 126656703792350,
+        "convert_end": 126656731468756,
+        "close_ns": 126656731503392,
+        "ui_ns": 126657008150683,
+        "binder_sent_ns": 126656792050319,
+        "accepted_ns": 126656792685163,
+        "remote_released_ns": 126657006594694,
+        "physical_ns": 126657008016933,
+        "ort": {
+          "pre_scrfd": [
+            126656793346881,
+            126656920809121
+          ],
+          "ort_scrfd_500m_kps": [
+            126656949049433,
+            126656988064902
+          ],
+          "decode_scrfd": [
+            126656994554850,
+            126657000144329
+          ]
+        }
+      }
+    }
+  },
+  "session": "9b84b061-83f8-41d3-9f67-988d05974587",
+  "window": {
+    "window_ns": [
+      126652015043759,
+      126657015043759
+    ],
+    "stage_ms": {
+      "queue": {
+        "n": 24,
+        "mean": 49.39958979166667,
+        "p50": 47.829688,
+        "p95": 67.493802
+      },
+      "worker_elapsed": {
+        "n": 24,
+        "mean": 208.643611125,
+        "p50": 208.611719,
+        "p95": 213.530156
+      },
+      "callback_transport": {
+        "n": 24,
+        "mean": 0.20414712499999998,
+        "p50": 0.185104,
+        "p95": 0.292708
+      },
+      "offer_to_application": {
+        "n": 24,
+        "mean": 260.36078333333336,
+        "p50": 259.494114,
+        "p95": 276.977291
+      },
+      "dispatch_to_physical_release": {
+        "n": 24,
+        "mean": 211.41179912500002,
+        "p50": 211.274011,
+        "p95": 216.350781
+      }
+    },
+    "whole_trial_counts": {
+      "CAMERA_TARGET_CONFIGURED": 1,
+      "REMOTE_READY": 1,
+      "REGISTER_SENT": 1,
+      "REMOTE_REGISTERED": 1,
+      "QUEUED": 222,
+      "CAMERA_OFFER": 222,
+      "DISPATCH": 36,
+      "SENT": 36,
+      "REMOTE_ACCEPTED": 36,
+      "REMOTE_RUN_START": 36,
+      "DROPPED_QUEUED": 185,
+      "REMOTE_STAGES": 36,
+      "REMOTE_RESULT": 36,
+      "RESULT": 35,
+      "CAMERA_RESULT": 35,
+      "REMOTE_RELEASED": 36,
+      "PHYSICAL_RELEASED": 36,
+      "UI_APPLIED": 35,
+      "CANCELLED_QUEUED": 1,
+      "CANCELLED_CLOSE": 1,
+      "CLOSING": 1,
+      "IGNORED_TERMINAL": 1,
+      "REMOTE_CLOSED": 1,
+      "LOCAL_CLOSED": 1,
+      "UNBOUND": 1
+    },
+    "window_counts": {
+      "DROPPED_QUEUED": 128,
+      "QUEUED": 151,
+      "CAMERA_OFFER": 151,
+      "REMOTE_STAGES": 24,
+      "REMOTE_RESULT": 24,
+      "RESULT": 24,
+      "CAMERA_RESULT": 24,
+      "REMOTE_RELEASED": 24,
+      "UI_APPLIED": 24,
+      "PHYSICAL_RELEASED": 24,
+      "DISPATCH": 24,
+      "SENT": 24,
+      "REMOTE_ACCEPTED": 24,
+      "REMOTE_RUN_START": 24
+    },
+    "application_fps": 4.8,
+    "offered_fps": 30.2,
+    "applied_without_display_witness": 24
+  },
+  "ui_fps": 4.8,
+  "cohort_ids": [
+    68,
+    74,
+    80,
+    87,
+    93,
+    99,
+    106,
+    112,
+    118,
+    125,
+    131,
+    137,
+    144,
+    150,
+    157,
+    163,
+    170,
+    176,
+    182,
+    189,
+    195,
+    201,
+    208,
+    214
+  ],
+  "clock": "elapsedRealtime/BOOTTIME",
+  "paired_stages_ms": {
+    "queue": {
+      "n": 24,
+      "mean": 49.609112333333336,
+      "p50": 47.829688,
+      "p95": 67.493802
+    },
+    "dispatch_to_worker": {
+      "n": 24,
+      "mean": 1.35706175,
+      "p50": 1.277395,
+      "p95": 1.664114
+    },
+    "worker": {
+      "n": 24,
+      "mean": 208.643611125,
+      "p50": 208.611719,
+      "p95": 213.530156
+    },
+    "return_to_application": {
+      "n": 24,
+      "mean": 0.801006875,
+      "p50": 0.785208,
+      "p95": 0.942917
+    },
+    "application_to_ui": {
+      "n": 24,
+      "mean": 0.781621,
+      "p50": 0.735364,
+      "p95": 0.936927
+    },
+    "admission_to_ui": {
+      "n": 24,
+      "mean": 261.19241308333335,
+      "p50": 260.423073,
+      "p95": 277.734583
+    }
+  },
+  "model_phases_ms": {
+    "pre_scrfd": {
+      "n": 24,
+      "mean": 123.41532979166668,
+      "p50": 123.258385,
+      "p95": 128.047448
+    },
+    "ort_scrfd_500m_kps": {
+      "n": 24,
+      "mean": 38.09642579166667,
+      "p50": 38.022917,
+      "p95": 39.015469
+    },
+    "decode_scrfd": {
+      "n": 24,
+      "mean": 5.528270291666666,
+      "p50": 5.582395,
+      "p95": 5.599896
+    }
+  },
+  "paired_cpu_samples": 14,
+  "main_cpu": {
+    "n": 14,
+    "mean": 111.30303062799392,
+    "p50": 110.24151170581246,
+    "p95": 120.3658383241245
+  },
+  "service_cpu": {
+    "n": 14,
+    "mean": 118.46320048242258,
+    "p50": 122.94244248620954,
+    "p95": 129.88403162891626
+  },
+  "sample_pair_span_ms": {
+    "n": 14,
+    "mean": 22.873020785714285,
+    "p50": 24.564896,
+    "p95": 26.863333
+  }
+}
