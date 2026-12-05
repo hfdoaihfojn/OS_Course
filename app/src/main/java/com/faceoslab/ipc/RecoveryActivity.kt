@@ -124,6 +124,7 @@ class RecoveryActivity : ComponentActivity() {
 
     private fun onEvent(tag: Long, row: Map<String, Any>) {
         if (tag != cycle.epoch || isDestroyed) return
+        val observedMs = SystemClock.elapsedRealtime()
         val id = row["request"] as? Long
         when (val state = row["state"]) {
             "REMOTE_READY" -> { remotePid = row["remote_pid"] as? Int; append("服务握手 · PID $remotePid") }
@@ -147,7 +148,7 @@ class RecoveryActivity : ComponentActivity() {
             "TIMEOUT" -> if (id != null && id == request) {
                 readings.timeout(id)
                 append("请求 $id 超时，等待共享槽释放")
-                cycle.fail(tag, "请求 $id 超时（TIMEOUT）")
+                cycle.observedFailure(tag, "请求 $id 超时（TIMEOUT）", observedMs, remotePid)
                 drain()
             }
             "LATE_PROBE_RESULT" -> if (id != null && id == request) {
@@ -156,13 +157,13 @@ class RecoveryActivity : ComponentActivity() {
             }
             "LOCAL_CLOSED" -> append("旧槽本地映射和描述符已关闭")
             "PHYSICAL_RELEASED" -> if (id == request && cycle.phase == Phase.WARMING) {
-                cycle.released(tag)
+                cycle.released(tag, observedMs, remotePid)
                 if (cycle.phase == Phase.READY) { cancelWatch(); append("请求 $id 输出已核对，槽已释放") }
                 else drain()
             }
             "BINDER_DEAD", "BINDING_DIED", "DISCONNECTED" -> {
                 append("服务连接中断 · $state · 原 PID ${remotePid ?: "—"}")
-                cycle.fail(tag, "推理服务连接中断（$state），旧请求已作废")
+                cycle.observedFailure(tag, "推理服务连接中断（$state），旧请求已作废", observedMs, remotePid)
                 drain()
             }
             "BIND_FAILED","NULL_BINDING","HELLO_FAILED","REGISTER_FAILED","REGISTER_REJECTED_RELEASED",
@@ -213,6 +214,10 @@ class RecoveryActivity : ComponentActivity() {
             "本代已发送 ${readings.sent} · 按期返回 ${readings.returned} · 超时 ${readings.timeouts} · 迟到丢弃 ${readings.late}",
             "请求 ${readings.id.takeIf { it > 0 } ?: "—"} · 发送至接纳 ${ms(readings.acceptNs)} · 结果回传 ${ms(readings.replyNs)} · 往返 ${ms(readings.totalNs)}",
             cycle.failure.takeIf { it.isNotEmpty() }?.let { "最近异常：$it" }.orEmpty(),
+            cycle.incident?.let {
+                if (it.durationMs == null) "原服务 PID ${it.fromPid ?: "—"} · 尚无恢复读数"
+                else "故障通知至验证恢复 ${it.durationMs} ms · 服务 PID ${it.fromPid ?: "—"} → ${it.recoveredPid ?: "—"}"
+            }.orEmpty(),
             cleanupMessage).filter { it.isNotBlank() }.joinToString("\n")
         connect.isEnabled = cycle.phase == Phase.IDLE || cycle.phase == Phase.STOPPED
         fault.isEnabled = cycle.phase == Phase.READY

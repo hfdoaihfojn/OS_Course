@@ -4,6 +4,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RecoveryReadingsTest {
+    @Test fun recoveryClockEndsOnlyAfterVerifiedOutputAndReleaseInTheNewEpoch() {
+        for (newPid in listOf(90, 91)) {
+            val c = RecoveryCycle()
+            c.start(); val first = c.epoch
+            c.registered(first); c.output(first, true); c.released(first, 5, 90)
+            assertNull(c.incident)
+            c.observedFailure(first, "failure", 20, 90)
+            c.observedFailure(first, "duplicate", 40, 92)
+            c.retired(first); c.reconnect(first)
+            val second = c.epoch
+            c.registered(second); c.output(second, true)
+            c.released(first, 100, 92)
+            assertNull(c.incident!!.durationMs)
+            c.released(second, 550, newPid)
+            assertEquals(RecoveryCycle.Incident(first, 90, 20, newPid, 530), c.incident)
+            c.verifyAgain(); c.output(second, true); c.released(second, 600, newPid)
+            assertEquals(530L, c.incident!!.durationMs)
+            c.observedFailure(second, "another failure", 650, newPid)
+            assertEquals(RecoveryCycle.Incident(second, newPid, 650), c.incident)
+        }
+    }
+
+    @Test fun twoReconnectsIncludeBackoffAndAnAbortedAttemptNeverFinishesTheClock() {
+        val c = RecoveryCycle()
+        c.start(); val first = c.epoch
+        c.observedFailure(first, "disconnected", 10, 70)
+        c.retired(first); c.reconnect(first); val second = c.epoch
+        c.observedFailure(second, "disconnected again", 550, 71)
+        c.retired(second); c.reconnect(second); val third = c.epoch
+        c.registered(third); c.output(third, false); c.released(third, 2200, 72)
+        assertEquals(RecoveryCycle.Incident(first, 70, 10), c.incident)
+        c.stop(); c.retired(third); c.start()
+        assertNull(c.incident)
+    }
+
     @Test fun deadlineIsInclusiveAndBoundToDispatch() {
         val d = ProbeDeadline(3, 91, 100)
         assertFalse(d.expired(3, 100_000_090))

@@ -8,6 +8,29 @@ from e1_field_records import field_report, grouped, pad_audit, pad_window_suppor
 
 
 class GroupComparisonTest(unittest.TestCase):
+    def test_equal_totals_can_hide_opposite_changes_in_two_paired_attempts(self):
+        match = dict(state="MATCH", faces=1, pad=1.0, cosine=0.8)
+        unknown = dict(match, state="UNKNOWN", cosine=0.1)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for a, b in ((match, unknown), (unknown, match), (unknown, unknown)):
+                self.put(root, 1, "WINDOW_COMPLETE", [dict(frame=1, elapsed_ms=10, off=a, on=b)])
+            self.put(root, 1, "MANUAL_STOP", [dict(frame=1, elapsed_ms=10, off=match, on=match)])
+            data = grouped(root)
+            group = data["groups"][0]
+            self.assertEqual(group["paired_attempts"]["ever_matched"],
+                             dict(both=0, off_only=1, on_only=1, neither=1))
+            for arm in ("off", "on"):
+                self.assertEqual(group[arm]["attempt_outcomes"]["ever_matched"], 1)
+            self.assertIn("| 未注册真人 | 曾误接身份 | 0 | 1 | 1 | 1 |", field_report(data))
+
+    def test_boolean_is_not_an_integer_frame_number(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.put(root, 1, "WINDOW_COMPLETE", [dict(frame=True, elapsed_ms=1, error="INPUT_ERROR")])
+            with self.assertRaisesRegex(ValueError, "frame timing"):
+                grouped(root)
+
     def test_pad_requires_three_consecutive_scores_in_the_right_band(self):
         def replay(times, scores, decision):
             rows = [dict(elapsed_ms=t, on=dict(state="INSUFFICIENT", pad=s)) for t, s in zip(times, scores)]

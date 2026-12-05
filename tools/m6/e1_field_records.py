@@ -39,7 +39,8 @@ def validate(record, name):
     previous = -1
     for index, row in enumerate(rows, 1):
         ms = row["elapsed_ms"]
-        require(row["frame"] == index and type(ms) is int and previous <= ms < 15000 and 0 <= ms <= duration, "frame timing")
+        require(type(row["frame"]) is int and row["frame"] == index and type(ms) is int
+                and previous <= ms < 15000 and 0 <= ms <= duration, "frame timing")
         previous = ms
         if "error" in row:
             require(set(row) == {"frame","elapsed_ms","error"} and row["error"] in {"INPUT_ERROR","PAIR_INVALID"}, "frame error")
@@ -141,6 +142,13 @@ def group_summary(attempts):
             not (x[arm]["ever_stable_live"] or x[arm]["ever_attack"]) for x in items)
         outcomes["both_live_and_attack"] = sum(x[arm]["ever_stable_live"] and x[arm]["ever_attack"] for x in items)
         result[arm] = {"frame_states": dict(states), "attempt_outcomes": outcomes}
+
+    result["paired_attempts"] = {}
+    for flag in flags:
+        cells = Counter((x["off"][flag], x["on"][flag]) for x in items)
+        result["paired_attempts"][flag] = dict(
+            both=cells[True, True], off_only=cells[True, False],
+            on_only=cells[False, True], neither=cells[False, False])
 
     pairs = [row for r in complete for row in r["rows"] if "error" not in row]
     counts = [(row["off"]["faces"], row["on"]["faces"]) for row in pairs]
@@ -269,6 +277,18 @@ def field_report(summary):
                                                           "both_live_and_attack","neither_live_nor_attack")]
                 lines.append(f"| {names[s]} | {title} | " + " | ".join(cells) +
                              f" | {a['frame_states'].get('MODEL_ERROR', 0)} |")
+        lines += ["", "| 同一完整窗口 | 观察事件 | 两侧均有 | 仅关有 | 仅开有 | 两侧均无 |",
+                  "|---|---|---:|---:|---:|---:|"]
+        for scene, flag, label in (
+                ("SELF", "ever_matched", "曾认出本人"), ("UNKNOWN", "ever_matched", "曾误接身份"),
+                ("UNKNOWN", "ever_unknown", "曾判未知"), ("SCREEN", "ever_stable_live", "曾判真人"),
+                ("SCREEN", "ever_attack", "曾判攻击")):
+            if counts[scene]:
+                paired = batch[scene]["paired_attempts"][flag]
+                values = [str(paired[k]) for k in ("both", "off_only", "on_only", "neither")]
+            else:
+                values = ["—"] * 4
+            lines.append(f"| {names[scene]} | {label} | " + " | ".join(values) + " |")
         lines.append("")
     lines += ["身份与活体以完整 15 秒尝试为分母。一次尝试中出现过相应状态即计一次；同一次可同时进入多列。",
               "本人组匹配表示曾认出本人；未注册者组匹配表示曾误接，屏幕组匹配表示曾接受照片身份。"

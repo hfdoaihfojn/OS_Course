@@ -4,6 +4,8 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
+等待 E1 第三组期间，电脑已补两项课堂功能。“实验 → K90 实验回放 → 丢旧帧还是丢新帧”增加相同分派机会下的队列积压对照；“推理服务退出与重连”在新会话验证成功后显示恢复耗时与前后服务 PID。回放可先在电脑阅读，新版应用待 K90 验证。[桌面回放](app/src/main/assets/course/replay.html) · [恢复指标口径](docs/acceptance-m5d.md#判据与边界)
+
 课程总报告初稿已将课堂识别、离线评价和系统对照放在同一份材料中。报告含两张由 K90 原始轨迹取得的 Perfetto 截图。[阅读版 PDF](docs/reports/course-report-draft.pdf) · [可编辑稿及证据链接](docs/reports/course-report-draft.md)
 
 新版普通包的“实验 → K90 实验回放”可离线展开四组历史证据：请求 71 的摄像头时序、单双进程、三种背压策略、SCRFD 图优化。电脑可直接打开同一份页面。[打开实验回放](app/src/main/assets/course/replay.html) · [三模型实际输入图解](docs/reports/course-model-inputs.png) · [来源与复现方法](docs/course-delivery.md#实验回放与模型输入)

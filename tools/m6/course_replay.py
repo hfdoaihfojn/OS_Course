@@ -3,10 +3,12 @@ import argparse
 import json
 from html import escape
 from pathlib import Path
+from statistics import mean
 from zipfile import ZipFile
 
 from compare_e2 import compare as compare_processes
 from compare_e5 import compare as compare_queues
+from queue_replay import compare_backlog
 
 ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / "docs/evidence/m6"
@@ -95,7 +97,7 @@ def process_panel(data):
     return panel("模型放在哪个进程", "Binder · 单双进程对照", "".join(sections))
 
 
-def queue_panel(groups):
+def queue_panel(groups, backlog):
     sections = []
     for key,title in (("combined","固定合成三模型"),("wall","墙面前摄检测")):
         selected = [g for g in groups if g["source"] == key]
@@ -109,7 +111,17 @@ def queue_panel(groups):
             rows.append((label, f'{t["dropped_n"]}/{t["offer_n"]}', f'{m["age_p95_ms"]:.1f}', f'{m["ui_fps"]:.2f}'))
         sections.append(table(["队列","丢弃／生产","帧龄 P95 ms","结果/秒"],rows))
     sections.append('<p class="note">Q 是等待队列容量，在途执行上限为 1。每条件两个 5 秒窗口。帧龄是回调到界面应用的耗时，P95 按轮等权。横条在各自场景内以最长排队时间为尺度。</p>')
-    return panel("丢旧帧还是丢新帧", "背压 · 三种队列规则", "".join(sections))
+    sections.append("<h3>若每一帧都留下</h3><p>电脑按同一批入队时刻和分派机会重放两个规则：全部按先后次序保留，或只保留最新一帧等待。每个 5 秒窗口都从空队列开始。</p>")
+    for source, title in (("combined", "固定合成三模型"), ("wall", "墙面前摄检测")):
+        rows = []
+        for key, label in (("fifo", "全部保留"), ("latest", "只留最新")):
+            rounds = backlog[source, key]
+            rows.append((label, sum(r["dispatched"] for r in rounds),
+                         f'{mean(r["pending"] for r in rounds):.1f}', f'{mean(r["p95_ms"] for r in rounds):.1f}'))
+        sections.append(f"<h3>{title} · 桌面回放</h3>" +
+                        table(["规则", "已分派帧", "窗末积压¹", "等待 P95 ms¹"], rows))
+    sections.append('<p class="note">¹ 每种负载六轮等权，分派数为六轮合计。等待时间从入队到分派，只统计已分派帧；窗末仍在排队的另列。分派时刻取自原手机实验，两条规则共用。本表不能测出改变策略后的手机吞吐、内存或卡顿。</p>')
+    return panel("丢旧帧还是丢新帧", "背压 · 真机策略与桌面积压对照", "".join(sections))
 
 
 def graph_panel(data):
@@ -130,7 +142,7 @@ def render():
     processes, queues = compare_processes(e2), compare_queues(e5)
     if processes != read(e2/"comparison.json") or queues != read(e5/"comparison.json"):
         raise ValueError("Recomputed comparisons differ from the archived results")
-    sections = [io_panel(), process_panel(processes), queue_panel(queues), graph_panel(read(EVIDENCE/"e1-graph-performance/comparison.json"))]
+    sections = [io_panel(), process_panel(processes), queue_panel(queues, compare_backlog(e5)), graph_panel(read(EVIDENCE/"e1-graph-performance/comparison.json"))]
     shell = Path(__file__).with_name("course_replay.template.html").read_text(encoding="utf-8")
     return shell.replace("<!-- experiments -->", "\n".join(sections))
 

@@ -11,6 +11,10 @@ internal class RecoveryCycle {
         private set
     var failure = ""
         private set
+    data class Incident(val fromEpoch: Long, val fromPid: Int?, val detectedMs: Long,
+                        val recoveredPid: Int? = null, val durationMs: Long? = null)
+    var incident: Incident? = null
+        private set
     private var retry = false
     private var outputChecked = false
 
@@ -18,6 +22,7 @@ internal class RecoveryCycle {
         if (phase !in setOf(Phase.IDLE, Phase.STOPPED)) return false
         retries = 0
         failure = ""
+        incident = null
         connect()
         return true
     }
@@ -42,15 +47,26 @@ internal class RecoveryCycle {
         if (tag != epoch || phase != Phase.WARMING) return
         if (matches) outputChecked = true else fail(tag, "三模型输出与 K90 固定参考不同", false)
     }
-    fun released(tag: Long) {
+    fun released(tag: Long, nowMs: Long? = null, servicePid: Int? = null) {
         if (tag != epoch || phase != Phase.WARMING) return
-        if (outputChecked) phase = Phase.READY else fail(tag, "请求已释放，缺少有效输出")
+        if (!outputChecked) { fail(tag, "请求已释放，缺少有效输出"); return }
+        phase = Phase.READY
+        val first = incident ?: return
+        if (first.durationMs == null && tag > first.fromEpoch && nowMs != null && nowMs >= first.detectedMs) {
+            incident = first.copy(recoveredPid = servicePid, durationMs = nowMs - first.detectedMs)
+        }
     }
-    fun fail(tag: Long, reason: String, retryable: Boolean = true) {
-        if (tag != epoch || phase !in setOf(Phase.CONNECTING, Phase.WARMING, Phase.READY, Phase.INJECTING)) return
+    fun observedFailure(tag: Long, reason: String, nowMs: Long, servicePid: Int?) {
+        if (fail(tag, reason) && (incident == null || incident?.durationMs != null)) {
+            incident = Incident(tag, servicePid, nowMs)
+        }
+    }
+    fun fail(tag: Long, reason: String, retryable: Boolean = true): Boolean {
+        if (tag != epoch || phase !in setOf(Phase.CONNECTING, Phase.WARMING, Phase.READY, Phase.INJECTING)) return false
         failure = reason
         phase = Phase.DRAINING
         retry = retryable
+        return true
     }
     fun stop() {
         retry = false

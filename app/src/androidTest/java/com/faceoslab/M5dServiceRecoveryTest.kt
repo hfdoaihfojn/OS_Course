@@ -57,6 +57,7 @@ class M5dServiceRecoveryTest {
             click(if (exit) "模拟推理服务意外退出" else "模拟请求超时")
             val after = await("重连成功，三模型输出已核对")
             val newPid = servicePid(after)
+            assertTrue(after, Regex("故障通知至验证恢复 \\d+ ms · 服务 PID $before → $newPid").containsMatchIn(after))
             assertNotEquals(pid, newPid)
             if (exit) {
                 assertNotEquals(before, newPid)
