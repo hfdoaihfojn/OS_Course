@@ -4,6 +4,8 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
+课堂功能收尾请从[现有 K90 证据与一次手测顺序](docs/k90-classroom-check.md#当前课堂演示手测)开始。手机沿用八项核查通过的版本。电脑端的[离线回放](app/src/main/assets/course/replay.html)已补入 E1 三场景和屏幕照片整窗未判定的样例；[实验报告初稿](docs/reports/course-report-draft.md)及其[阅读版](docs/reports/course-report-draft.pdf)已同步到三组现场数据与两项恢复实测。
+
 独立重建记录对应 `d8454c4`。课堂版最近在电脑上补了启动图标与诊断跟踪收尾。E1 三组现场数据已在手机原安装导出，九份回执逐份核验一致。[源码与模型重建](docs/course-delivery.md#从-git-源码构建普通版) · [K90 八项课堂核查顺序](docs/k90-classroom-check.md)
 
 等待 E1 第三组期间，电脑已补两项课堂功能。“实验 → K90 实验回放 → 丢旧帧还是丢新帧”增加相同分派机会下的队列积压对照；“推理服务退出与重连”在新会话验证成功后显示恢复耗时与前后服务 PID。回放可先在电脑阅读，新版应用已在 K90 完成八项设备核查。[桌面回放](app/src/main/assets/course/replay.html) · [恢复指标口径](docs/acceptance-m5d.md#判据与边界)
@@ -72,7 +74,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 | 5–7 分钟 | 转到电脑，打开双进程实验的请求 71，再展示请求 73 的调度表。 | 请求 71 可跟到 Binder 事务和服务工作线程。请求 73 的 SCRFD 窗口中，一个候选线程与 worker 在不同 CPU 上重叠约 37.8 ms。两条记录来自不同批次，都可按请求编号复核。[请求 71](docs/evidence/m6/e0-e6-fixed-v3/INDEX.md) · [请求 73](docs/evidence/m6/e4-request73/INDEX.md) |
 | 7–9 分钟 | 用背压对照解释队列策略，再定位下面的源码，最后交代尚待验证的场景和个人贡献。 | K90 合成三模型短窗口，三种策略均为 4.2 个 UI 结果/秒，Q1 丢旧的结果更新鲜。吞吐相近时，仍可用结果年龄衡量体验。当前默认 Q2 丢旧。[背压对照](docs/evidence/m6/e5-acceptance/INDEX.md) |
 
-**老师问到源码时**
+### 老师问到源码时
 
 - **进程在哪里创建？** Android 按服务的 `android:process=":ai"` 声明，在绑定服务时按需创建 AI 进程。点开 `PoolGateway` 的 `bindService`，再看 `ISlotControl` 的 `registerSlot` 和 `readSlot`。普通课堂页显示本进程 PID；上述双进程证据来自独立实验路径。[服务声明](app/src/main/AndroidManifest.xml) · [绑定](app/src/main/java/com/faceoslab/ipc/PoolGateway.kt) · [AIDL](app/src/main/aidl/com/faceoslab/ipc/ISlotControl.aidl)
 - **谁处理帧？** CameraX 将帧交给 `faceos-camera`，模型运行在 `faceos-inference`，主线程应用结果。硬件事件／驱动 → Camera HAL 和系统服务 → CameraX → 分析回调 → 推理 → UI。应用时间戳从收到回调起算，硬件中断发生时刻没有在该回调直接测得。[线程与回调](app/src/main/java/com/faceoslab/camera/LiveScreen.kt) · [真实请求 71 的 I/O 分层图](docs/reports/m6-camera-io-request71.md)

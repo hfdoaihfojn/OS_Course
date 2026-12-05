@@ -124,7 +124,33 @@ def queue_panel(groups, backlog):
     return panel("丢旧帧还是丢新帧", "背压 · 真机策略与桌面积压对照", "".join(sections))
 
 
-def graph_panel(data):
+def field_outcomes(data, pad_audit):
+    groups = {g["scene"]: g for g in data["groups"]}
+    rows = []
+    for scene, label, event, outcome in (
+        ("SELF", "本人", "曾匹配", "ever_matched"),
+        ("UNKNOWN", "未注册者", "曾判未知", "ever_unknown"),
+        ("SCREEN", "屏幕照片", "曾判疑似攻击", "ever_attack"),
+    ):
+        group = groups[scene]
+        windows = group["complete_attempts"]
+        counts = [group[arm]["attempt_outcomes"][outcome] for arm in ("off", "on")]
+        rows.append((label, event, *(f"{count}/{windows}" for count in counts)))
+    audit = next(a for a in pad_audit if a["scene"] == "SCREEN" and a["arm"] == "off"
+                 and a["template_version"] == groups["SCREEN"]["template_version"])
+    return ("<h3>同帧现场：检测、身份与活体</h3>"
+            + table(["场景", "15 秒内的事件", "关闭", "开启"], rows)
+            + f'<p>本次共 {sum(g["frames"] for g in groups.values())} 对帧。'
+              f'两侧检出人数分歧 {sum(g["known_face_counts"]["different"] for g in groups.values())} 对，'
+              f'最终状态分歧 {sum(g["state_disagreements"] for g in groups.values())} 对。</p>'
+            + f'<p>屏幕照片有 {audit["undecided_windows"]} 次全窗未形成稳定判定。'
+              f'其中有 {audit["undecided_attack_frames"]} 帧落入攻击分数区间，未凑足满足时间条件的连续三帧。'
+              '这次应记为无稳定判定。照片的三次尝试均未接受为注册身份。</p>'
+              '<p class="note">一名注册者、一名未注册者和所测屏幕照片。图优化仅切换 SCRFD；'
+              '检测比较只统计人数。打印照片另有课堂手测。</p>')
+
+
+def graph_panel(data, field, pad_audit):
     sections = []
     for metric,title in (("load_ms","创建 SCRFD 会话"),("run_ms","固定输入单次推理")):
         rows = []
@@ -134,7 +160,8 @@ def graph_panel(data):
         sections.append(f"<h3>{title}</h3>" + table(["图优化","样本数","平均 ms","P50 ms","P95 ms"],rows))
     sections.append('<p class="note">两组使用同一份 SCRFD 权重和三种固定输入。每轮新建会话，预热后计时。'
                     '八轮按相邻轮配对，平均推理差主要来自第 5–6 轮。这里展示模型性能。</p>')
-    return panel("图优化改变了哪些耗时", "SCRFD · 八轮交错测试", "".join(sections))
+    sections.append(field_outcomes(field, pad_audit))
+    return panel("图优化改变了什么", "SCRFD · 八轮计时与三组现场同帧", "".join(sections))
 
 
 def render():
@@ -142,7 +169,10 @@ def render():
     processes, queues = compare_processes(e2), compare_queues(e5)
     if processes != read(e2/"comparison.json") or queues != read(e5/"comparison.json"):
         raise ValueError("Recomputed comparisons differ from the archived results")
-    sections = [io_panel(), process_panel(processes), queue_panel(queues, compare_backlog(e5)), graph_panel(read(EVIDENCE/"e1-graph-performance/comparison.json"))]
+    field = EVIDENCE / "e1-field-k90"
+    graph = graph_panel(read(EVIDENCE/"e1-graph-performance/comparison.json"),
+                        read(field/"field-aggregates-3groups.json"), read(field/"pad-audit-3groups.json"))
+    sections = [io_panel(), process_panel(processes), queue_panel(queues, compare_backlog(e5)), graph]
     shell = Path(__file__).with_name("course_replay.template.html").read_text(encoding="utf-8")
     return shell.replace("<!-- experiments -->", "\n".join(sections))
 

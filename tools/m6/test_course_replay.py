@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from io import BytesIO
 from zipfile import ZipFile
 
-from course_replay import EVIDENCE, PAGE, check_apk, milestones, read, render
+from course_replay import EVIDENCE, PAGE, check_apk, field_outcomes, milestones, read, render
 
 
 class ExhibitHtml(HTMLParser):
@@ -35,6 +35,17 @@ class CourseReplayTest(unittest.TestCase):
         parsed.feed(page)
         self.assertEqual(parsed.captions, 4)
         self.assertEqual(parsed.external, [])
+
+    def test_field_table_keeps_window_denominators_and_separate_arms(self):
+        folder = EVIDENCE / "e1-field-k90"
+        data = read(folder / "field-aggregates-3groups.json")
+        audit = read(folder / "pad-audit-3groups.json")
+        screen = next(g for g in data["groups"] if g["scene"] == "SCREEN")
+        screen["on"]["attempt_outcomes"]["ever_attack"] = 1
+        html = field_outcomes(data, audit)
+        self.assertIn("曾判疑似攻击</td><td>2/3</td><td>1/3", html)
+        self.assertIn("183 对帧", html)
+        self.assertIn("1 次全窗未形成稳定判定", html)
 
     def test_timeline_uses_actual_callback_and_remote_event_clock(self):
         points = dict(milestones(self.witness, self.rows))
