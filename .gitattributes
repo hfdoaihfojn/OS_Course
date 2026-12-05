@@ -19,3 +19,6 @@
 /docs/evidence/m5b/** -text
 
 /docs/evidence/m5c/** -text
+
+# Preserve reviewed script bytes from the E4 review ZIP.
+/tools/m6/compare_e4.py -text

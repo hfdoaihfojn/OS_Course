@@ -1,4 +1,31 @@
-# FaceOS Lab · M3
+# FaceOS Lab · 工程接手入口
+
+Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Android 17、4 KB 页），普通包 ORT 1.20.0。正式工作目录为 `D:\操作系统实验\FaceOSLab`。
+
+## 从这里开始
+
+1. 阅读 [协作规则](AGENTS.md) 和 [项目状态](PROJECT_STATUS.md)。先看状态文件页首的最新决定和第 3 节里程碑表；带日期的历史记录保留当时的结论。
+2. 逐项对照父目录的[老师课程要求 PDF](../《操作系统》综合实验要求-2026年秋季学期.pdf)和[技术实施方案](../FaceOS-Lab-技术实施方案.md)。前者规定课程要求，后者记录工程计划。
+3. 查看 [M6 验收记录](docs/acceptance-m6.md)。已限定范围验收的实验与原始证据如下。E1 模型优化对照仍待方案和用户授权。
+
+| M6 实验 | 最近一次获准采用的证据 |
+|---|---|
+| E0 基线、E6 请求级 I/O | [六轮正式批次](docs/evidence/m6/e0-e6-fixed-v3/INDEX.md) |
+| E2 单／双进程 | [八轮对照](docs/evidence/m6/e2-k90-v1/INDEX.md) |
+| E4 线程配置与调度 | [ABBA、独立 Perfetto 与请求 73 的证据入口](docs/evidence/m6/e4-abba-v1/INDEX.md) |
+| E5 限流与背压 | [十二轮对照](docs/evidence/m6/e5-k90-v1/INDEX.md) |
+
+## 代码与本机资料
+
+- Android 业务与双进程协议在 `app/src/main`，隔离相机诊断在 `app/src/cameraLab`，真机实验在 `app/src/androidTest` 和 `app/src/androidTestCameraLab`。按阶段查看 `tools/m2` 至 `tools/m6` 中对应的构建、采集与审计工具。
+- 模型契约见 [M2 验收](docs/acceptance-m2.md)；CameraX 与对齐、离线评价分别见 [M3](docs/acceptance-m3.md)、[M4](docs/acceptance-m4.md)。共享内存、Semaphore 及所有权见 [M5b](docs/acceptance-m5b.md)、[M5c](docs/acceptance-m5c.md)。
+- `docs/evidence` 按阶段保存实验记录，`docs/reports` 保存报告。审查包在父目录 `审查材料`。模型权重、完整系统轨迹及本机工具链的位置见[文件位置说明](docs/storage-layout.md)。新会话优先打开本机现有工程；单独克隆 Git 不含这些本机资产。
+- M4 正式业务与安全注册、多身份 margin、M5d 仍开放。E4 的验收范围仅含两种 intra-op 配置对照与请求 73 的多核调度实例。下一项正式实验由用户另行决定。
+
+<details>
+<summary>M1–M3 历史说明、构建示例与设备联调记录</summary>
+
+## M3 阶段原始说明
 
 Android 原生实验工程，当前阶段为 CameraX 前摄与 SCRFD 实时检测闭环。M3 正在质量修复与补验，尚未整体验收放行；M4 未授权。仅使用获授权的本人实时画面本地检测，不保存或上传图像、不注册身份。
 
@@ -110,3 +137,5 @@ M2已获用户有条件关闭，当前执行M3，阶段状态以PROJECT_STATUS.m
 实时页主动打开前摄检测；返回/关闭释放，后台停止分析。只在已授权场景使用，不保存或上传图像。事件日志tag为FaceOSFrame，仅含ID/时间/PID/TID/状态。M3验收边界与已知慢响应见docs/acceptance-m3.md。不要将仓库中的旧M1/M2阶段说明当作当前功能快照。
 
 M3补验入口：`tools/m3/run_quality.py --adb <D盘adb.exe> --serial <目标设备>`运行不打开真实相机的合成/故障测试，先验证APK资产并保存源码/安装摘要。需亮屏解锁和相机权限以覆盖已授权页面的故障路径。无权限测试单独在手动撤销权限后运行`M3PermissionTest`；本机需Instrumentation参数`-e foregroundSetup true`在测试进程内先打开主界面，默认不传可复现系统拒绝后台启动的45秒超时。不要关闭系统安全限制。测试后手动恢复权限。
+
+</details>
