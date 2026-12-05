@@ -11,6 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.core.ImageProxy
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
@@ -46,6 +48,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
     private var producer:java.util.concurrent.ScheduledExecutorService?=null
     private var uiSink:((Map<String,Any>)->Unit)?=null
     private var controller:LifecycleCameraController? = null
+    private var releaseFixedCamera:(()->Unit)?=null
     private lateinit var preview:PreviewView
     private lateinit var status:TextView
     private var rotation:Int? = null // analyzer thread only
@@ -163,6 +166,33 @@ class CameraDiagnosticActivity : ComponentActivity() {
                 }
                 return
             }
+            if(expectedRotation!=null){
+                require(exactPreflight)
+                val future=ProcessCameraProvider.getInstance(this)
+                future.addListener({
+                    if(pool===gateway)try {
+                        val provider=future.get()
+                        val front=CameraSelector.DEFAULT_FRONT_CAMERA
+                        val info=front.filter(provider.availableCameraInfos).first()
+                        val target=(0..3).single { info.getSensorRotationDegrees(it)==expectedRotation }
+                        val selector=androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                            .setResolutionFilter { sizes, _ -> sizes.filter { it.width==640 && it.height==480 } }.build()
+                        val useCase=ImageAnalysis.Builder().setTargetRotation(target).setResolutionSelector(selector)
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                        val view=Preview.Builder().setTargetRotation(windowManager.defaultDisplay.rotation).build()
+                        releaseFixedCamera={
+                            try {useCase.clearAnalyzer()} finally {provider.unbind(useCase,view)}
+                        }
+                        view.setSurfaceProvider(preview.surfaceProvider)
+                        useCase.setAnalyzer(analysis){image->consume(gateway,image,fixture,proxyObserver,true,expectedRotation)}
+                        observe(mapOf("state" to "CAMERA_TARGET_CONFIGURED","session" to gateway.session,
+                            "ns" to android.os.SystemClock.elapsedRealtimeNanos(),"pid" to android.os.Process.myPid(),
+                            "tid" to android.os.Process.myTid(),"target" to target,"expected_rotation" to expectedRotation))
+                        val bound=provider.bindToLifecycle(this,front,view,useCase)
+                        check(bound.cameraInfo.getSensorRotationDegrees(useCase.targetRotation)==expectedRotation)
+                    }catch(e:Exception){stopDiagnostic("相机绑定失败 "+e.javaClass.simpleName)}
+                },ContextCompat.getMainExecutor(this))
+            } else {
             val camera=LifecycleCameraController(this)
             controller=camera
             camera.cameraSelector=CameraSelector.DEFAULT_FRONT_CAMERA
@@ -182,6 +212,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
             initialization.addListener({
                 if(pool===gateway)try { initialization.get() }catch(e:Exception){stopDiagnostic("相机启动失败")}
             },ContextCompat.getMainExecutor(this))
+            }
             status.text="诊断已启动，等待远端结果"
             main.postDelayed({ if(pool===gateway && !gateway.isReady())stopDiagnostic("服务注册未完成") },10000)
         } catch(e:Exception) { stopDiagnostic("启动失败 "+e.javaClass.simpleName) }
@@ -268,7 +299,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         monitor=null;uiSink=null
         monitorView.text="会话已停止 · 指标不可用"
         epoch.incrementAndGet()
-        try { controller?.clearImageAnalysisAnalyzer(); controller?.unbind() }
+        try { val release=releaseFixedCamera;releaseFixedCamera=null;release?.invoke();controller?.clearImageAnalysisAnalyzer(); controller?.unbind() }
         finally {controller=null;try { preview.controller=null } finally {old?.close();status.text=message}}
     }
     override fun onStop(){stopDiagnostic("已停止");super.onStop()}

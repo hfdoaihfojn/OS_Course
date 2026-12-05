@@ -115,7 +115,7 @@ class CameraIpcTest {
                             journal.add("proxy",row)
                             if(row["close"]!="ok" || row["outcome"] !in setOf("SKIPPED","OFFERED","CLOSED"))
                                 stop.compareAndSet(null,row["outcome"].toString())
-                        },benchmarkMode="regular",exactPreflight=true){row ->
+                        },benchmarkMode="regular",exactPreflight=true,expectedRotation=0){row ->
                             val state=row["state"]
                             journal.add(if(state=="MONITOR_SAMPLE") "sample" else "ledger",row)
                             when(state){

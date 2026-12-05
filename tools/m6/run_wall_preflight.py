@@ -5,7 +5,7 @@ import json
 import re
 import subprocess
 from pathlib import Path
-from audit_wall_preflight import audit,need
+from audit_wall_preflight import audit_fixed_wall,need
 
 ROOT=Path(__file__).resolve().parents[2]
 PKG="com.faceoslab.diagnostic"
@@ -62,8 +62,9 @@ def main():
                 (sub/file).write_bytes(cmd("exec-out","run-as",PKG,"cat","files/"+name+"/"+file))
             dirs.append(sub)
     need(b"OK (1 test)" in log,"instrumentation stopped")
-    reports=[audit(sub) for sub in dirs]
+    reports=[audit_fixed_wall(sub) for sub in dirs]
     need(len(reports)==2 and reports[0]["session"]!=reports[1]["session"] and reports[0]["config"]==reports[1]["config"],"restart stability")
+    need(all(r["config"][:7]==[640,480,0,0,0,640,480] for r in reports),"fixed camera geometry")
     (d/"audit.json").write_text(json.dumps(reports,indent=2))
     print(json.dumps(reports))
 

@@ -95,6 +95,25 @@ def audit(directory):
     return report
 
 
+def audit_fixed_wall(directory):
+    report=audit(directory)
+    events=list(map(json.loads,(directory/"events.jsonl").read_bytes().splitlines()))
+    configured,=[e for e in events if e.get("state")=="CAMERA_TARGET_CONFIGURED"]
+    proxies=[e for e in events if e["kind"]=="proxy"]
+    need(configured["expected_rotation"]==0 and configured["ns"]<=min(p["callback_ns"] for p in proxies),"pre-bind target")
+    need(report["config"][:7]==[640,480,0,0,0,640,480],"first and all frames")
+    ids=sorted(p["frame"] for p in proxies)
+    need(ids==list(range(ids[0],ids[0]+len(ids))),"frame gap")
+    spans={e["request"]:json.loads(e["digest"]) for e in events if e.get("state")=="REMOTE_STAGES"}
+    need(set(spans)==set(report["outcomes"]) and len(spans)==report["dispatch"],"all remote results")
+    for phases in spans.values():
+        need({k for k in phases if k.startswith("ort_")}=={"ort_scrfd_500m_kps"},"wall model path")
+        start,end=phases["ort_scrfd_500m_kps"]
+        need(0<start<=end,"SCRFD timing")
+    report.update(first_frame=ids[0],last_frame=ids[-1],target=configured["target"],scrfd_runs=len(spans))
+    return report
+
+
 if __name__=="__main__":
     reports=[audit(Path(d)) for d in sys.argv[1:]]
     need(len(reports)==2 and reports[0]["session"]!=reports[1]["session"] and reports[0]["config"]==reports[1]["config"],"restart stability")
