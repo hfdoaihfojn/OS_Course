@@ -1,4 +1,6 @@
 <resources>
+    <string name="course_replay">K90 实验回放</string>
+    <string name="course_replay_back">返回实验页</string>
     <string name="ipc_test_title">双进程通信 · 整数请求</string>
     <string name="ipc_summary">连接状态 %1$s\n主进程 PID %2$d　服务 PID %3$s\n本次连接已发送 %4$d　成功返回 %5$d\n最近发送的请求 %6$s\n发送到服务接纳 %7$s\n结果发出到客户端收到 %8$s\n发送到成功返回 %9$s（含服务端 100 ms 测试等待）</string>
     <string name="ipc_connect">连接独立测试进程</string>

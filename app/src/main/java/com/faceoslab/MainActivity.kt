@@ -208,6 +208,9 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     }
                 }
                 3 -> {
+                    item { OutlinedButton(onClick = {
+                        activity.startActivity(Intent(activity, com.faceoslab.ui.CourseReplayActivity::class.java))
+                    }) { Text(activity.getString(R.string.course_replay)) } }
                     if (activity.packageName == "com.faceoslab" && android.os.Build.VERSION.SDK_INT >= 28 &&
                         activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                         item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.ipc.RecoveryActivity::class.java)) }) {

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K90 实验回放</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f6;--paper:#fff;--ink:#1a252a;--sub:#46585e;--line:#d8e2e3;--tint:#146268;--track:#e2eded}
+@media(prefers-color-scheme:dark){:root{--bg:#121a1d;--paper:#1e292d;--ink:#f1f5f5;--sub:#b5c6c9;--line:#39474b;--tint:#83d4cc;--track:#35484b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
+main{max-width:48rem;margin:auto;padding:clamp(.75rem,3.5vw,2.5rem)}
+header{margin:1rem 0 1.4rem} h1{font-size:clamp(1.8rem,5vw,2.5rem);letter-spacing:-.04em;margin:0}
+p{margin:.65rem 0} header p,small,.note{color:var(--sub)}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:1rem;margin:.65rem 0}
+summary{cursor:pointer;padding:1rem 3.25rem 1rem 1.1rem;position:relative;list-style:none;border-radius:1rem}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";position:absolute;right:1.2rem;top:50%;transform:translateY(-50%);font:1.5rem system-ui;color:var(--tint)}
+details[open]>summary:after{content:"−"} summary:focus-visible{outline:3px solid var(--tint)}
+strong,small{display:block} summary strong{font-size:1.15rem} small,.note{font-size:.875rem}
+.body{padding:0 1.1rem 1rem}.body:before{content:"";display:block;border-top:1px solid var(--line);margin-bottom:.85rem}
+h3{font-size:1rem;margin:1.1rem 0 .4rem}
+table{width:100%;border-collapse:collapse;margin:.6rem 0 1rem;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{padding:.45rem .25rem;text-align:right;border-bottom:1px solid var(--line)}th{font-weight:600}
+th:first-child{text-align:left}thead{color:var(--sub)}
+.timeline{padding:0;list-style:none;margin:1rem 0;font-variant-numeric:tabular-nums}
+.timeline li{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;padding:.28rem 0 .28rem 1rem}
+.timeline li:before{content:"";position:absolute;left:0;top:.9rem;width:.38rem;height:.38rem;border-radius:50%;background:var(--tint)}
+.timeline li:not(:last-child):after{content:"";position:absolute;left:.15rem;top:1.28rem;bottom:-.88rem;border-left:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:auto 1fr 4.5rem;align-items:center;gap:.5rem;margin:.35rem 0;font-variant-numeric:tabular-nums}
+.bar i{height:.45rem;border-radius:.5rem;background:var(--track)}.bar em{display:block;height:100%;border-radius:.5rem;background:var(--tint)}.bar b{text-align:right}
+@media(max-width:400px){.body{padding-inline:.75rem}table{font-size:.84rem}th,td{padding-inline:.12rem}}
+</style>
+</head>
+<body><main>
+<header><h1>K90 实验回放</h1><p>Redmi K90 Pro Max · Android 17 · ARM64 · 4 KB · ORT 1.20.0</p>
+<p>数据取自已归档的真机实验。点开一项查看测量条件和结果。</p></header>
+<!-- experiments -->
+</main></body>
+</html>

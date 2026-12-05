@@ -19,7 +19,8 @@ def compare(root):
         d=root/f"run-{i:02}"
         result=report(d)
         require(json.loads(json.dumps(result))==json.loads((d/"metrics.json").read_bytes()),"metrics differ")
-        first=json.loads((d/"events.jsonl").open(encoding="utf8").readline())
+        with (d/"events.jsonl").open(encoding="utf8") as stream:
+            first=json.loads(stream.readline())
         require(first["session"] not in sessions,"reused session")
         sessions.add(first["session"])
         counted=result["offer_cohort"]

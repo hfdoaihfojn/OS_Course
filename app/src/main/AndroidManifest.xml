@@ -8,6 +8,8 @@
         android:theme="@style/Theme.FaceOSLab" android:supportsRtl="true">
         <activity android:name=".ipc.IpcTestActivity" android:exported="false" />
         <activity android:name=".ipc.RecoveryActivity" android:exported="false" />
+        <activity android:name=".ui.CourseReplayActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".ipc.PoolService" android:process=":ai" android:exported="false" />
         <service android:name=".ipc.SharedSlotService" android:process=":ai" android:exported="false" />
         <service android:name=".ipc.AiService" android:process=":ai" android:exported="false" />
