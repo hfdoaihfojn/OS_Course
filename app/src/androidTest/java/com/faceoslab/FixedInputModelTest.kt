@@ -53,9 +53,11 @@ class FixedInputModelTest {
             .put("violations", violations).put("pass", violations == 0)
     }
     @Test fun fixedInputCorrectnessAndLifecycle() {
+        val intra=InstrumentationRegistry.getArguments().getString("e4_intra","1").toInt()
+        require(intra==1 || instrumentation.targetContext.packageName=="com.faceoslab.diagnostic")
         val suite = JSONObject(read("suite.json").toString(Charsets.UTF_8))
         val models = suite.getJSONArray("models"); val cases = suite.getJSONArray("cases")
-        val report = JSONObject().put("device", Build.MODEL).put("api", Build.VERSION.SDK_INT)
+        val report = JSONObject().put("intra",intra).put("device", Build.MODEL).put("api", Build.VERSION.SDK_INT)
             .put("abis", JSONArray(Build.SUPPORTED_ABIS.toList())).put("ort", ai.onnxruntime.OrtEnvironment.getEnvironment().version)
             .put("started_wall_ms", System.currentTimeMillis()).put("synthetic_only", true)
         val modelReports = JSONArray(); report.put("models", modelReports)
@@ -71,7 +73,7 @@ class FixedInputModelTest {
                     path.writeBytes(read("$id.onnx"))
                     val inputName = spec.getString("input_name"); val shape = spec.getJSONArray("input_shape").longs()
                     val names = spec.getJSONArray("output_names").strings()
-                    fun open() = CpuModel(path, spec.getString("onnx_sha256"), inputName, shape, names)
+                    fun open() = CpuModel(path, spec.getString("onnx_sha256"), inputName, shape, names,intra)
                     val selected = (0 until cases.length()).map { cases.getJSONObject(it) }.filter { it.getString("model") == id }
                     val first = floats(read(selected.first().getString("input_file")))
                     mem.put(memory("before_load"))

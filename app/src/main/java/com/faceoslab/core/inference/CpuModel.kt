@@ -17,15 +17,17 @@ class CpuModel(
     private val inputName: String,
     private val shape: LongArray,
     private val outputNames: List<String>,
+    intraOpThreads: Int = 1,
 ) : Closeable {
     data class Output(val shape: LongArray, val values: FloatArray)
     private val environment = OrtEnvironment.getEnvironment()
     private val session: OrtSession
     private var closed = false
     init {
+        require(intraOpThreads in 1..2)
         require(sha256(file) == expectedSha256) { "Model SHA-256 mismatch" }
         session = OrtSession.SessionOptions().use { options ->
-            options.setIntraOpNumThreads(1)
+            options.setIntraOpNumThreads(intraOpThreads)
             options.setInterOpNumThreads(1)
             environment.createSession(file.absolutePath, options)
         }

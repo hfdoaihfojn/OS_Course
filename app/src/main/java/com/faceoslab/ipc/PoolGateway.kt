@@ -25,6 +25,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  private var referenceOnly=false
  internal var directCamera=false
  private var directEngine:RgbProbeEngine?=null
+ internal var preflightIntra:Int?=null
  internal var measured=false
  private val slotBytes=if(rgb) RgbSlot.CAPACITY else 65536
  private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
@@ -223,7 +224,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   connection=c
   binding=true
   try{
-   bound=context.bindService(Intent(context,PoolService::class.java),c,Context.BIND_AUTO_CREATE)
+   bound=context.bindService(Intent(context,PoolService::class.java).apply { preflightIntra?.let { putExtra("e4_intra",it) } },c,Context.BIND_AUTO_CREATE)
    if(!bound){connection=null;failConnection("BIND_FAILED")}
   }catch(_:Exception){bound=false;connection=null;failConnection("BIND_FAILED")}
   finally{binding=false;advanceClose()}

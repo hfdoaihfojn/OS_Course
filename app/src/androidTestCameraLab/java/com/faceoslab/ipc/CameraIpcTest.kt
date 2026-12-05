@@ -336,6 +336,31 @@ class CameraIpcTest {
             File(ctx.filesDir,"camera-synthetic-local.json").writeText(local.toString())
         }
     }
+    @Test fun e4SerialPreflight() {
+        val intra=InstrumentationRegistry.getArguments().getString("e4_intra")!!.toInt()
+        require(intra in 1..2)
+        val input=fixture()
+        val events=CopyOnWriteArrayList<Map<String,Any>>()
+        val gateway=PoolGateway.syntheticCameraReference(ctx,events::add)
+        gateway.measured=true
+        gateway.preflightIntra=intra
+        gateway.timeoutMs=10000
+        try {
+            gateway.bind()
+            waitFor("registration"){gateway.isReady()}
+            repeat(2){ index ->
+                val frame=RequestLedger.Frame("e4-fixture",1,index+1L,SystemClock.elapsedRealtimeNanos())
+                val id=checkNotNull(gateway.offerCamera(input.bytes,input.width,input.height,frame))
+                waitFor("physical release"){events.any{it["state"]=="PHYSICAL_RELEASED" && it["request"]==id}}
+                check(events.any{it["state"]=="CAMERA_RESULT" && it["request"]==id})
+            }
+        } finally {
+            gateway.close()
+            try {waitFor("close"){events.any{it["state"]=="UNBOUND"}}}
+            finally {File(ctx.filesDir,"e4-arm-$intra.json").writeText(org.json.JSONArray(events.map{JSONObject(it)}).toString())}
+        }
+    }
+
     @Test fun remoteSyntheticAndInflightStop() {
         val image=fixture()
         val local=JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText())

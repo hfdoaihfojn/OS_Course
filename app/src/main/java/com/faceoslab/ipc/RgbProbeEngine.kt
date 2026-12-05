@@ -15,7 +15,7 @@ import java.security.MessageDigest
 import org.json.JSONObject
 
 /** Synthetic RGB parity probe. Landmark and box fixtures are independent of detector results. */
-internal class RgbProbeEngine(context:Context):Closeable {
+internal class RgbProbeEngine(context:Context,intraOpThreads:Int=1):Closeable {
  private val models=linkedMapOf<String,CpuModel>()
  private val detector="scrfd_500m_kps"
  private val edge="edgeface_xxs"
@@ -31,7 +31,7 @@ internal class RgbProbeEngine(context:Context):Closeable {
     val file=ModelAssetStore.obtain(File(context.cacheDir,"$folder-models"),sha){context.assets.open("$folder/$asset.onnx")}
     val shape=spec.getJSONArray("input_shape")
     val names=spec.getJSONArray("output_names")
-    models[id]=CpuModel(file,sha,spec.getString("input_name"),LongArray(shape.length()){shape.getLong(it)},List(names.length()){names.getString(it)})
+    models[id]=CpuModel(file,sha,spec.getString("input_name"),LongArray(shape.length()){shape.getLong(it)},List(names.length()){names.getString(it)},intraOpThreads)
    }
   }catch(e:Throwable){close();throw e}
  }

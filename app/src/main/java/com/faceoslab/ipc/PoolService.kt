@@ -29,7 +29,19 @@ class PoolService:Service() {
  private var ready=false
  private var destroyed=false
  internal var executeOverride:((Runnable)->Unit)?=null
- private fun sampleResources(stage:String)=sampleModelResources(session,stage)
+ private var preflightIntra:Int?=null
+ private fun sampleResources(stage:String) {
+  sampleModelResources(session,stage)
+  val intra=preflightIntra ?: return
+  val tasks=java.io.File("/proc/self/task").listFiles().orEmpty().mapNotNull { task ->
+   runCatching { task.name+":"+java.io.File(task,"comm").readText().trim() }.getOrNull()
+  }
+  val row=org.json.JSONObject().put("stage",stage).put("session",session).put("ns",SystemClock.elapsedRealtimeNanos())
+   .put("intra",intra).put("inter",1).put("pid",Process.myPid()).put("tid",Process.myTid())
+   .put("pss_kib",Debug.getPss()).put("native_bytes",Debug.getNativeHeapAllocatedSize())
+   .put("fds",java.io.File("/proc/self/fd").list()!!.size).put("tasks",org.json.JSONArray(tasks))
+  java.io.File(filesDir,"e4-resources-$session.jsonl").appendText(row.toString()+"\n")
+ }
  private fun allowed()=Binder.getCallingUid()==Process.myUid()
  private fun emit(id:Long,slot:Int,gen:Long,state:String,sent:Long=0,digest:String="") {
   val ns=SystemClock.elapsedRealtimeNanos();val pid=Process.myPid();val tid=Process.myTid()
@@ -84,7 +96,7 @@ class PoolService:Service() {
       val data=ByteArray(len);entry.map.duplicate().apply{position(0);limit(len);get(data)}
       val readEnd=SystemClock.elapsedRealtimeNanos()
       digest=if(rgb){
-       val consumer=engine ?: RgbProbeEngine(this@PoolService).also{engine=it;sampleResources("models_loaded")}
+       val consumer=engine ?: RgbProbeEngine(this@PoolService,preflightIntra ?: 1).also{engine=it;sampleResources("models_loaded")}
        val image=com.faceoslab.core.inference.ModelPreprocessing.Rgb(w,h,data)
        val spans=if(measured) RunSpans("$s/$id/$g") else null
        val summary=when {
@@ -110,7 +122,15 @@ class PoolService:Service() {
    entry.closing=true;if(!entry.busy)dispose(slot,entry)
   }}
  }
- override fun onBind(intent:Intent)=control
+ override fun onBind(intent:Intent):IBinder? {
+  if(intent.hasExtra("e4_intra")){
+   val requested=intent.getIntExtra("e4_intra",-1)
+   if(packageName!="com.faceoslab.diagnostic" || requested !in 1..2 ||
+      applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE==0)return null
+   preflightIntra=requested
+  }
+  return control
+ }
  override fun onUnbind(intent:Intent):Boolean{synchronized(lock){slots.toMap().forEach{(id,s)->s.closing=true;if(!s.busy)dispose(id,s)}};return false}
  override fun onDestroy(){synchronized(lock){destroyed=true;slots.toMap().forEach{(id,s)->s.closing=true;if(!s.busy)dispose(id,s)}};worker.shutdown();super.onDestroy()}
 }
