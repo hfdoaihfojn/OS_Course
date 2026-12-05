@@ -262,23 +262,24 @@ class LiveScreen:ComponentActivity(){
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
+   measured?.phase="等待推理线程"
    measured?.timing?.submitted=SystemClock.elapsedRealtimeNanos()
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));permit.close();return@execute};measured?.startInference();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));observation?.finish(id);permit.close();return@execute};measured?.startInference();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorNs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
       if(scoreCapture.isFull() && scoreCapture.token()==scoreToken)stopScoreCapture("LIMIT") }}
     event(id,"RUN_END")
     measured?.timing?.postedToUi=SystemClock.elapsedRealtimeNanos()
-    postOutcome(id,epoch,permit) {
+    postOutcome(id,epoch,permit,observation) {
      val target=preview.outputTransform
      if(target==null){resetBeforeInference.set(true);clearResults();status.text="等待预览坐标变换";event(id,"DROPPED_NO_TRANSFORM")}
      else {
       val transform=CoordinateTransform(source,target)
       val mapped=faces.map{f->val rect=RectF(f.box[0],f.box[1],f.box[2],f.box[3]);transform.mapRect(rect);val points=f.points.copyOf();transform.mapPoints(points);require(floatArrayOf(rect.left,rect.top,rect.right,rect.bottom).all{it.isFinite()} && points.all{it.isFinite()});Triple(rect,points,f.score)}
       updateBusiness(decision,epoch,business)
-      showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-callbackNs)/1000000,detectorMs)
-      if(measured!=null)observation.publish(measured,detectorMs)
+      showResult(id,mapped,(SystemClock.elapsedRealtimeNanos()-callbackNs)/1000000,detectorNs/1_000_000)
+      if(measured!=null)observation.publish(measured,detectorNs)
      }
     }
    }catch(e:Exception){
@@ -286,7 +287,7 @@ class LiveScreen:ComponentActivity(){
      business?.reset()
      if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig))
     } finally {
-     postOutcome(id,epoch,permit){failFrame(id,"RUN",e)}
+     postOutcome(id,epoch,permit,observation){failFrame(id,"RUN",e)}
     }
    }}
   }catch(e:Exception){
@@ -295,7 +296,7 @@ class LiveScreen:ComponentActivity(){
    try {
     if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"INPUT_ERROR",configVersion=captureConfig))
    } finally {
-    postOutcome(id,epoch,permit){failFrame(id,"CONVERT_OR_SUBMIT",e)}
+    postOutcome(id,epoch,permit,observation){failFrame(id,"CONVERT_OR_SUBMIT",e)}
    }
   }
  }
@@ -384,12 +385,13 @@ class LiveScreen:ComponentActivity(){
   catch(_:Exception){event(0,"ERROR_PRESENTATION_FAILED")}
   finally {event(id,"FAILED_${stage}_${e.javaClass.simpleName}")}
  }
- private fun postOutcome(id:Long,epoch:Long,permit:CameraFrameGate.Permit,apply:()->Unit){
+ private fun postOutcome(id:Long,epoch:Long,permit:CameraFrameGate.Permit,observation:ClassroomMonitor?=null,apply:()->Unit){
+  observation?.awaitingUi(id)
   val accepted=main.post {
    try {if(!valid(epoch))event(id,"CANCELLED_BEFORE_APPLY") else try{M3TestHooks.beforeApply?.invoke();apply()}catch(e:Exception){failFrame(id,"APPLY",e)}}
-   finally {permit.close()}
+   finally {observation?.finish(id);permit.close()}
   }
-  if(!accepted){resetBeforeInference.set(true);permit.close();event(id,"CANCELLED_UI_REJECTED")}
+  if(!accepted){resetBeforeInference.set(true);observation?.finish(id);permit.close();event(id,"CANCELLED_UI_REJECTED")}
  }
  private fun unbindOwned(){
   cameraUseCase?.clearAnalyzer()
@@ -406,7 +408,31 @@ class LiveScreen:ComponentActivity(){
    Thread({inference.awaitTermination(Long.MAX_VALUE,java.util.concurrent.TimeUnit.NANOSECONDS);closeModel()},"faceos-close").start()
   } finally {inference.shutdown()};event(0,"DESTROY");super.onDestroy()}
  private fun closeModel(){try{try{business?.close()}finally{business=null;detector?.close()}}catch(e:Exception){event(0,"CLOSE_FAILED_${e.javaClass.simpleName}")}finally{detector=null;ready=false;event(0,"MODEL_CLOSED")}}
- inner class Overlay:View(this@LiveScreen){var faces:List<Triple<RectF,FloatArray,Float>> = emptyList();private val pen=Paint().apply{color=Color.GREEN;strokeWidth=3f;textSize=32f}
-  override fun onDraw(canvas:Canvas){super.onDraw(canvas);for((box,points,score) in faces){pen.style=Paint.Style.STROKE;canvas.drawRect(box,pen);pen.style=Paint.Style.FILL;for(i in 0..4)canvas.drawCircle(points[2*i],points[2*i+1],4f,pen);canvas.drawText("%.2f".format(score),box.left,box.top.coerceAtLeast(32f),pen)}}
+ inner class Overlay:View(this@LiveScreen){
+  var faces:List<Triple<RectF,FloatArray,Float>> = emptyList()
+  private val density=resources.displayMetrics.density
+  private val outline=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+   color=Color.rgb(86,237,174);style=Paint.Style.STROKE;strokeWidth=2*density
+  }
+  private val point=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=outline.color }
+  private val backdrop=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(225,22,32,38) }
+  private val caption=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+   color=Color.WHITE
+   textSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13f,resources.displayMetrics)
+  }
+  override fun onDraw(canvas:Canvas){
+   super.onDraw(canvas)
+   for((box,points,score) in faces){
+    canvas.drawRect(box,outline)
+    for(i in 0..4)canvas.drawCircle(points[2*i],points[2*i+1],2.5f*density,point)
+    val text=String.format(java.util.Locale.ROOT,"检测 %.2f",score)
+    val padding=3*density
+    val w=caption.measureText(text)+2*padding
+    val h=caption.descent()-caption.ascent()+2*padding
+    val label=DetectionLabel.place(box.left,box.top,box.right,box.bottom,width,height,w,h)?:continue
+    canvas.drawRoundRect(label.x,label.y,label.x+w,label.y+h,padding,padding,backdrop)
+    canvas.drawText(text,label.x+padding,label.y+padding-caption.ascent(),caption)
+   }
+  }
  }
 }

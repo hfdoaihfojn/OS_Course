@@ -25,6 +25,7 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
     private val process: TextView
     private val resourcesText: TextView
     private val stages: TextView
+    private val models: TextView
 
     private fun dp(value: Int) = ClassroomStyle.dp(context, value)
     private fun label(size: Float, heading: Boolean = false) =
@@ -77,6 +78,7 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
         process = section("进程与帧队列")
         resourcesText = section("性能与资源")
         stages = section("最近一帧")
+        models = section("模型阶段统计")
         hideMonitor()
     }
 
@@ -98,6 +100,7 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
         process.text = snapshot.queue
         resourcesText.text = snapshot.performance
         stages.text = snapshot.stages
+        models.text = snapshot.models
         details.visibility = View.VISIBLE
     }
 
@@ -106,5 +109,6 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
         process.text = ""
         resourcesText.text = ""
         stages.text = ""
+        models.text = ""
     }
 }

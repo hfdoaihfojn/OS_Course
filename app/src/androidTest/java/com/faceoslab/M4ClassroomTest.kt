@@ -30,19 +30,23 @@ class M4ClassroomTest {
                                 sample.stage(stage)
                                 stages.add(stage)
                             }
-                            monitor.publish(sample, frame.detectorMs)
+                            monitor.publish(sample, frame.detectorNs)
+                            monitor.finish(sample.id)
                             val readings = monitor.readings(1)
                             assertTrue(readings.performance.contains("最近 ${index + 1} 帧"))
                             if (input === blank) {
                                 assertTrue(frame.faces.isEmpty())
-                                assertNull(sample.padMs)
-                                assertNull(sample.embedMs)
+                                assertTrue(readings.models.contains("检测　4/4 帧"))
+                                assertTrue(readings.models.contains("活体　3/4 帧"))
+                                assertTrue(readings.models.contains("特征　3/4 帧"))
+                                assertNull(sample.padNs)
+                                assertNull(sample.embedNs)
                                 assertTrue(readings.stages.contains("活体 未执行 · 特征 未执行"))
                                 continue
                             }
                             assertEquals(1, frame.faces.size)
-                            assertTrue(checkNotNull(sample.padMs) >= 0)
-                            assertTrue(checkNotNull(sample.embedMs) >= 0)
+                            assertTrue(checkNotNull(sample.padNs) >= 0)
+                            assertTrue(checkNotNull(sample.embedNs) >= 0)
                             assertTrue(frame.detectorMs >= 0)
                             assertEquals(listOf("M4_PAD_START","M4_PAD_END","M4_EMBED_START","M4_EMBED_END"),
                                 stages.filter { stage -> stage.startsWith("M4_") })

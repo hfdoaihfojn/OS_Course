@@ -175,6 +175,58 @@ def grouped(directory):
     }
 
 
+def pad_window_support(rows, arm):
+    """Check necessary score/time evidence. Target continuity was not stored on the phone."""
+    counts = Counter()
+    history = []
+    for row in rows:
+        result = row.get(arm, {})
+        score = result.get("pad")
+        band = ("no_score" if score is None else "live" if score >= 0.95
+                else "attack" if score <= 0.20 else "middle")
+        counts[band + "_frames"] += 1
+        now = row["elapsed_ms"]
+        if history:
+            prev_time, prev_band = history[-1]
+            if not 0 < now - prev_time <= 1500 or prev_band != band:
+                history.clear()
+        if band in ("attack", "live"):
+            history.append((now, band))
+            history = history[-3:]
+        else:
+            history.clear()
+        can_support = len(history) == 3 and now - history[0][0] <= 3000
+        state = result.get("state")
+        decision = ("attack" if state == "ATTACK_SUSPECTED" else "live"
+                    if state in {"MATCH", "UNKNOWN", "UNCERTAIN"} else None)
+        if can_support:
+            counts["eligible_" + band] += 1
+        if decision is not None:
+            counts["reported_" + decision] += 1
+            if not can_support or decision != band:
+                counts["unsupported"] += 1
+    return counts
+
+
+def pad_audit(directory):
+    batches = {}
+    for record in records(directory):
+        if record["reason"] != "WINDOW_COMPLETE":
+            continue
+        for arm in ("off", "on"):
+            counts = pad_window_support(record["rows"], arm)
+            key = record["template_version"], record["scene"], arm
+            group = batches.setdefault(key, Counter())
+            group.update(counts)
+            group["windows"] += 1
+            if not (counts["reported_live"] or counts["reported_attack"]):
+                group["undecided_windows"] += 1
+                for name, count in counts.items():
+                    group["undecided_" + name] += count
+    return [dict(template_version=v, scene=scene, arm=arm, unsupported=0) | dict(counts)
+            for (v, scene, arm), counts in sorted(batches.items())]
+
+
 def field_report(summary):
     """Render only aggregate counts. A complete time window can still have no usable model decision."""
     names = {"SELF": "本人真人", "UNKNOWN": "未注册真人", "SCREEN": "屏幕照片"}
@@ -232,10 +284,15 @@ if __name__ == "__main__":
     output = cli.add_mutually_exclusive_group()
     output.add_argument("--grouped", action="store_true", help="aggregate local receipts by scene and template version")
     output.add_argument("--report", action="store_true", help="print an anonymous Markdown comparison with window counts")
+    output.add_argument("--pad-audit", action="store_true", help="check continuous score support for reported PAD decisions")
     args = cli.parse_args()
     if args.pull:
         pull(args.adb)
-    if args.report:
+    if args.pad_audit:
+        audit = pad_audit(PRIVATE)
+        print(json.dumps(audit, indent=2))
+        sys.exit(1 if not audit or any(g["unsupported"] for g in audit) else 0)
+    elif args.report:
         print(field_report(grouped(PRIVATE)))
     else:
         print(json.dumps(grouped(PRIVATE) if args.grouped else summarize(PRIVATE),ensure_ascii=False,indent=2))

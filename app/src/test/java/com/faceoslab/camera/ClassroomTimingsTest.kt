@@ -6,14 +6,15 @@ import org.junit.Test
 class ClassroomTimingsTest {
     @Test fun nearestRankIncludesOneResultAndUsesLatest120() {
         val times = RecentRequestTimes()
-        assertNull(times.percentiles())
+        fun ranks() = times.summary()?.let { it.p50 to it.p95 }
+        assertNull(ranks())
         times.add(10000)
-        assertEquals(10000L to 10000L, times.percentiles())
+        assertEquals(10000L to 10000L, ranks())
         for (ns in 120L downTo 1L) times.add(ns)
         assertEquals(120, times.size)
-        assertEquals(60L to 114L, times.percentiles())
+        assertEquals(60L to 114L, ranks())
         times.add(0)
-        assertEquals(59L to 113L, times.percentiles())
+        assertEquals(59L to 113L, ranks())
     }
 
     @Test fun exactP95RankAndTiedSamples() {
@@ -21,7 +22,26 @@ class ClassroomTimingsTest {
         repeat(18) { times.add(0) }
         times.add(1)
         times.add(100)
-        assertEquals(0L to 1L, times.percentiles())
+        assertEquals(RecentRequestTimes.Summary(20, 5.05, 0, 1), times.summary())
+    }
+
+    @Test fun skippedStagesAgeOutWithTheSameAppliedFrames() {
+        val stage = RecentRequestTimes()
+        stage.add(700)
+        repeat(119) { stage.add(null) }
+        assertEquals(120, stage.size)
+        assertEquals(RecentRequestTimes.Summary(1, 700.0, 700, 700), stage.summary())
+        stage.add(null)
+        assertNull(stage.summary())
+        stage.add(0)
+        assertEquals(RecentRequestTimes.Summary(1, 0.0, 0, 0), stage.summary())
+    }
+
+    @Test fun meanAndRanksRetainFractionalMillisecondsAndIgnoreMissingStages() {
+        val stage = RecentRequestTimes()
+        for (value in listOf(50_001L, null, 70_002L, null)) stage.add(value)
+        assertEquals(4, stage.size)
+        assertEquals(RecentRequestTimes.Summary(2, 60_001.5, 50_001, 70_002), stage.summary())
     }
 
     @Test fun deadlinesVaryAndDroppedReportsAreSeparate() {

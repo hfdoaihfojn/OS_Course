@@ -42,7 +42,7 @@ class ClassroomMonitorPageTest {
                 val before = room.camera.width to room.camera.height
                 assertTrue(before.first > 0 && before.second > 0)
                 room.showFrame(41, 1, 17, 55)
-                room.showMonitor(com.faceoslab.camera.ClassroomMonitor.Readings("排队测试", "资源测试", "阶段测试"))
+                room.showMonitor(com.faceoslab.camera.ClassroomMonitor.Readings("排队测试", "资源测试", "阶段测试", "模型统计测试"))
                 layout()
                 assertEquals(before, room.camera.width to room.camera.height)
                 val labels = room.descendants.filterIsInstance<TextView>()
@@ -99,6 +99,7 @@ class ClassroomMonitorPageTest {
                 awaitText("可用许可 1/1 · 忙丢弃率 等待回调")
                 awaitText("回调至应用 P50 / P95：等待结果（最近 0 帧）")
                 awaitText("漏收绘制报告")
+                awaitText("活体　0/0 帧")
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
                     val measuredBudget = Regex("窗口绘制超预算：\\d+/[1-9]\\d*")
                     awaitLabel("收到窗口帧的有效绘制预算", measuredBudget::containsMatchIn)
@@ -110,8 +111,10 @@ class ClassroomMonitorPageTest {
                     page.consume(syntheticImage())
                     awaitText("准入 1 · 忙丢弃 1 · 已应用 0 · 占用 1/1")
                     awaitText("可用许可 0/1 · 忙丢弃率 50.0%")
+                    awaitText("推理线程处理")
                 } finally { release.countDown() }
                 awaitText("占用 0/1")
+                awaitText("当前应用任务：空闲")
                 awaitText("可用许可 1/1 · 忙丢弃率 50.0%")
                 scenario.onActivity {
                     val toggle = texts().filterIsInstance<Button>().single { b -> b.text == "收起系统状态" }
