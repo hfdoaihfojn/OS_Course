@@ -12,6 +12,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.camera.view.transform.*
 import androidx.core.content.ContextCompat
+import com.faceoslab.R
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -26,6 +27,7 @@ class LiveScreen:ComponentActivity(){
  private var cameraUseCase:ImageAnalysis?=null;private var previewUseCase:Preview?=null;private var orientation:android.view.OrientationEventListener?=null
  @Volatile private var ready=false
  @Volatile private var modelFailure:String?=null
+ private lateinit var retryStartup:Button
  private var bindEpoch:Long?=null
  private var modelStarts=0;private var cameraBindings=0
  internal fun diagnostics()=Triple(modelStarts,cameraBindings,status.text.toString())
@@ -113,6 +115,18 @@ class LiveScreen:ComponentActivity(){
   val actions=LinearLayout(this)
   layout.addView(actions)
   actions.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
+  retryStartup=Button(this).apply {
+   id=R.id.retry_startup
+   visibility=View.GONE
+   setOnClickListener {
+    if(!active || !alive.get() || visibility!=View.VISIBLE)return@setOnClickListener
+    visibility=View.GONE
+    if(ContextCompat.checkSelfPermission(this@LiveScreen,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
+     status.text="未授权相机，请返回实时页申请"
+    }else if(ready)bind() else startModels()
+   }
+  }
+  actions.addView(retryStartup)
   if(classroom){
    monitorButton=Button(this).apply {
     text="系统状态"
@@ -162,18 +176,45 @@ class LiveScreen:ComponentActivity(){
   androidx.core.view.ViewCompat.requestApplyInsets(layout)
   orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){closeMonitor();generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
-  try { modelStarts++;event(0,"MODEL_START");inference.execute {
-   try { M3TestHooks.beforeModel?.invoke();detector=ScrfdDetector(this);if(intent.getBooleanExtra("m4",false))business=if(classroom)com.faceoslab.identity.BusinessPipeline.classroom(this) else com.faceoslab.identity.BusinessPipeline(this);ready=true;event(0,"MODEL_READY")
+  startModels()
+ }
+ private fun startModels(){
+  modelFailure=null
+  status.setText(R.string.preparing_models)
+  modelStarts++
+  event(0,"MODEL_START")
+  try { inference.execute {
+   try {
+    M3TestHooks.beforeModel?.invoke()
+    detector=ScrfdDetector(this)
+    if(intent.getBooleanExtra("m4",false))business=if(classroom)com.faceoslab.identity.BusinessPipeline.classroom(this) else com.faceoslab.identity.BusinessPipeline(this)
+    ready=true
+    event(0,"MODEL_READY")
     main.post { if(alive.get() && active) preview.post { bind() } }
-   } catch(e:Exception) { modelFailure="模型加载失败，请关闭后重试";event(0,"MODEL_FAILED_${e.javaClass.simpleName}");main.post { if(alive.get()){clearResults()} } }
-  }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure="模型任务不可用，请关闭后重试";event(0,"MODEL_REJECTED");clearResults() }
+   } catch(e:Exception) {
+    // A later model may fail after SCRFD opened. Release that session before offering a retry.
+    val released=try { detector?.close();detector=null;true } catch(closeError:Exception){
+     event(0,"CLOSE_FAILED_${closeError.javaClass.simpleName}");false
+    }
+    main.post {
+     if(alive.get()){
+      modelFailure=getString(if(released)R.string.model_load_failed else R.string.model_close_required)
+      clearResults()
+      if(released){retryStartup.setText(R.string.retry_models);retryStartup.visibility=View.VISIBLE}
+     }
+     event(0,"MODEL_FAILED_${e.javaClass.simpleName}")
+    }
+   }
+  }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure=getString(R.string.model_close_required);event(0,"MODEL_REJECTED");clearResults() }
  }
  private fun clearResults(){monitor?.invalidateFrame();businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;waitingForSave=null;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
+  retryStartup.visibility=View.GONE
   event(0,"BIND_ELIGIBLE");if(M3TestHooks.suppressCamera)return
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){clearResults();status.text="未授权相机，请返回实时页申请";return}
   val epoch=generation.get();bindEpoch=epoch
+  status.setText(R.string.opening_front_camera)
   try {
   M3TestHooks.beforeProvider?.invoke()
   val future=ProcessCameraProvider.getInstance(this)
@@ -187,9 +228,17 @@ class LiveScreen:ComponentActivity(){
     camera.setAnalyzer(analysis){image->consume(image)}
     val group=UseCaseGroup.Builder().addUseCase(view).addUseCase(camera).setViewPort(checkNotNull(preview.viewPort)).build()
     p.bindToLifecycle(this,CameraSelector.DEFAULT_FRONT_CAMERA,group);cameraBindings++;status.text="前摄已开启；等待真实检测";event(0,"CAMERA_BOUND")
-   }catch(e:Exception){unbindOwned();clearResults();status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED_${e.javaClass.simpleName}")}
+   }catch(e:Exception){cameraStartupFailed(e)}
   },ContextCompat.getMainExecutor(this))
-  }catch(e:Exception){if(bindEpoch==epoch){unbindOwned();clearResults();status.text="相机启动失败：${e.javaClass.simpleName}";event(0,"CAMERA_FAILED_${e.javaClass.simpleName}")}}
+  }catch(e:Exception){if(bindEpoch==epoch)cameraStartupFailed(e)}
+ }
+ private fun cameraStartupFailed(error:Exception){
+  unbindOwned()
+  clearResults()
+  status.setText(R.string.camera_start_failed)
+  retryStartup.setText(R.string.retry_camera)
+  retryStartup.visibility=View.VISIBLE
+  event(0,"CAMERA_FAILED_${error.javaClass.simpleName}")
  }
  internal fun consume(image:ImageProxy){val callbackNs=SystemClock.elapsedRealtimeNanos();val scoreToken=scoreCapture.token();val captureConfig=business?.policyVersion() ?: "unconfigured";val id=ids.incrementAndGet();val epoch=generation.get();event(id,"CALLBACK")
   val observation=monitor

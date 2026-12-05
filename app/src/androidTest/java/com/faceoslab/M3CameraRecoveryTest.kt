@@ -30,7 +30,11 @@ class M3CameraRecoveryTest {
    scenario.onActivity{a->
     M3TestHooks.beforeListener={throw IllegalStateException("injected listener registration failure")};M3TestHooks.suppressCamera=false
     a.retryBindingForTest();assertFalse(a.bindingPendingForTest());assertEquals(0,a.diagnostics().second);assertTrue(a.diagnostics().third.startsWith("相机启动失败"));assertEquals(0,a.faceCountForTest())
-    M3TestHooks.beforeListener=null;a.retryBindingForTest()
+    val retry=a.findViewById<android.widget.Button>(R.id.retry_startup)
+    assertTrue(retry.isShown);assertEquals(a.getString(R.string.retry_camera),retry.text)
+    M3TestHooks.beforeListener=null
+    retry.performClick();retry.performClick()
+    assertFalse(retry.isShown)
    }
    await{events.contains("CAMERA_BOUND")};await{events.contains("APPLIED")}
    scenario.onActivity{a->assertFalse(a.bindingPendingForTest());assertEquals(1,a.diagnostics().second);assertEquals(1,a.diagnostics().first)}

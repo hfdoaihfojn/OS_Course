@@ -1,2 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="detection_failed_stage">检测失败（%1$s），等待下一帧</string></resources>
+<resources>
+    <string name="detection_failed_stage">检测失败（%1$s），等待下一帧</string>
+    <item name="retry_startup" type="id" />
+    <string name="preparing_models">正在加载本地模型…</string>
+    <string name="opening_front_camera">正在开启前摄…</string>
+    <string name="model_load_failed">模型加载失败，可重新加载</string>
+    <string name="model_close_required">模型任务不可用，请关闭检测后重新打开</string>
+    <string name="retry_models">重新加载模型</string>
+    <string name="camera_start_failed">相机启动失败，请确认前摄可用后重试</string>
+    <string name="retry_camera">重试前摄</string>
+</resources>

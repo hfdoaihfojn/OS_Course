@@ -26,7 +26,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 |---|---|
 | E0 基线、E6 请求级 I/O | [六轮正式批次](docs/evidence/m6/e0-e6-fixed-v3/INDEX.md) |
 | E2 单／双进程 | [八轮对照](docs/evidence/m6/e2-k90-v1/INDEX.md) |
-| E4 线程配置与调度 | [ABBA、独立 Perfetto 与请求 73 的证据入口](docs/evidence/m6/e4-abba-v1/INDEX.md) |
+| E4 线程配置与调度 | [ABBA、独立 Perfetto 与请求 73 的证据入口](docs/evidence/m6/e4-abba-v1/INDEX.md) · [请求 73 的双核并行时间图](docs/reports/e4-request73.png) |
 | E5 限流与背压 | [十二轮对照](docs/evidence/m6/e5-k90-v1/INDEX.md) |
 
 ## 代码与本机资料
