@@ -1,14 +1,18 @@
 """Additional witnesses for formal E0/E6 trials, shared with the trace audit."""
+from audit_wall_preflight import geometry
 from collections import Counter
 import json
 from window_metrics import distribution, require
 
-def camera_metrics(events,proxies,samples,groups,ids,start,end,source):
+def camera_metrics(events,proxies,samples,groups,ids,start,end,source,rotation):
     by_frame={p["frame"]:p for p in proxies}
     require(sorted(by_frame)==list(range(1,len(proxies)+1)),"ImageProxy coverage")
     require(len({(p["raw_w"],p["raw_h"],p["rotation"]) for p in proxies})==1,"camera geometry changed")
     require(all((p["raw_w"],p["raw_h"])==(640,480) and p["close"]=="ok" and
                 p["callback_ns"]<=p["close_ns"]<=p["ns"] and p["outcome"] in {"SKIPPED","OFFERED","CLOSED"} for p in proxies),"proxy or geometry")
+    for proxy in proxies:
+        geometry(proxy)
+        require(proxy["rotation"]==rotation and proxy["crop"]==[0,0,640,480],"frozen orientation/crop")
     timings={k:[] for k in ("conversion_ms","callback_to_ui_ms","kernel_submission_to_accept_ms","release_after_remote_ms")}
     frames=set()
     joined={}
@@ -20,6 +24,16 @@ def camera_metrics(events,proxies,samples,groups,ids,start,end,source):
         frames.add(frame)
         proxy=by_frame[frame]
         require(proxy["outcome"]=="OFFERED" and proxy["callback_ns"]==offer["callback_ns"]<=offer["convert_start"]<=offer["convert_end"]<=proxy["close_ns"]<=ph["QUEUED"]["ns"],"camera copy/close order")
+        dims=(proxy["rgb_w"],proxy["rgb_h"])
+        require(proxy["rgb_bytes"]==921600 and (proxy["camera_session"],proxy["epoch"])==(offer["camera_session"],offer["epoch"]),"RGB/frame binding")
+        payload=dims if source=="wall" else (320,240)
+        require((offer["width"],offer["height"])==payload,"payload geometry")
+        if "SENT" in ph:
+            require(ph["SENT"]["length"]==payload[0]*payload[1]*3,"shared payload length")
+        if "REMOTE_RESULT" in ph:
+            raw=ph["REMOTE_RESULT"]["digest"]
+            status=json.loads(raw)["status"] if raw.startswith("{") else raw
+            require(status==("NO_FACE" if source=="wall" else "THREE_MODELS_RAN"),"remote scene result")
         outcome=ph.get("CAMERA_RESULT")
         if outcome:
             status=outcome["summary"]

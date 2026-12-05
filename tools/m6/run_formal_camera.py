@@ -1,4 +1,4 @@
-"""Freeze APK/device provenance, then run the authorized six small E0/E6 trials sequentially."""
+"""Freeze a camera batch and execute its trials in order when authorized."""
 import argparse
 import hashlib
 import json
@@ -11,7 +11,7 @@ import zipfile
 from audit_request import analyze
 
 ROOT=Path(__file__).resolve().parents[2]
-OUT=ROOT/"docs/evidence/m6/e0-e6"
+OUT=ROOT/"docs/evidence/m6/e0-e6-exact-v2"
 PKG="com.faceoslab.diagnostic"
 ORDER=[("wall","regular"),("combined","regular"),("wall","regular"),("combined","regular"),("wall","monitor"),("wall","trace")]
 APP=ROOT/"app/build/outputs/apk/cameraLab/app-cameraLab.apk"
@@ -26,7 +26,9 @@ def adb(args,log,save=None):
     if save:save.write_bytes(p.stdout)
     p.check_returncode()
     return p.stdout
-def freeze():
+def freeze(rotation):
+    require(rotation in (0,90,180,270),"declare batch rotation before freezing")
+    require(not (OUT/"freeze.json").exists(),"already frozen")
     log=OUT/"freeze-commands.jsonl"
     def prop(name):return adb(["shell","getprop",name],log).decode().strip()
     page=adb(["shell","getconf","PAGE_SIZE"],log).decode().strip()
@@ -41,7 +43,7 @@ def freeze():
         for m,f in {"scrfd_500m_kps":"m3/scrfd","edgeface_xxs":"m4/edgeface_xxs","minifas_v2":"m4/minifas_v2"}.items():
             require(sha(z.read("assets/"+f+".onnx"))==models[m],"model lock")
     manifest=dict(code=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),device=device,page_size=int(page),runtime="1.20.0",
-                  native=native,model_lock=sha(model_file.read_bytes()),apk=sha(APP.read_bytes()),test_apk=sha(TEST.read_bytes()),order=ORDER,
+                  rotation=rotation,native=native,model_lock=sha(model_file.read_bytes()),apk=sha(APP.read_bytes()),test_apk=sha(TEST.read_bytes()),order=ORDER,
                   protocol=sha((OUT/"protocol.md").read_bytes()),trace_config=sha(Path(__file__).with_name("request.pbtxt").read_bytes()))
     require(not (OUT/"freeze.json").exists(),"freeze already exists")
     write(OUT/"freeze.json",manifest)
@@ -64,7 +66,7 @@ def execute():
     def inventory():return set(re.findall(r"(?m)^m6-[a-f0-9-]{36}$",cmd(["shell","run-as",PKG,"ls","files"]).decode().replace("\r","")))
     for i,(source,mode) in enumerate(ORDER,1):
         d=OUT/f"run-{i:02}";d.mkdir()
-        write(d/"condition.json",dict(source=source,mode=mode,freeze=sha((OUT/"freeze.json").read_bytes())))
+        write(d/"condition.json",dict(source=source,mode=mode,rotation=cfg["rotation"],freeze=sha((OUT/"freeze.json").read_bytes())))
         before=inventory()
         cmd(["shell","dumpsys","activity","exit-info",PKG],d/"exit-before.txt")
         cmd(["shell","dumpsys","battery"],d/"battery.txt")
@@ -77,7 +79,7 @@ def execute():
             cmd(["shell","perfetto","--background-wait","--txt","-c",conf,"-o",tr])
         begin=time.monotonic()
         try:
-            instrument("com.faceoslab.ipc.CameraIpcTest#formalCameraWindow",d/"instrument.txt",["-e","wallReady","yes","-e","mode",mode,"-e","source",source])
+            instrument("com.faceoslab.ipc.CameraIpcTest#formalCameraWindow",d/"instrument.txt",["-e","wallReady","yes","-e","mode",mode,"-e","source",source,"-e","rotation",str(cfg["rotation"])])
         finally:
             if trace:
                 time.sleep(max(0,21-(time.monotonic()-begin)))
@@ -106,6 +108,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("action",choices=["freeze","execute"])
     p.add_argument("adb")
+    p.add_argument("--rotation",type=int,choices=(0,90,180,270))
     a=p.parse_args();ADB=a.adb
-    if a.action=="freeze":freeze()
+    if a.action=="freeze":freeze(a.rotation)
     else:execute()

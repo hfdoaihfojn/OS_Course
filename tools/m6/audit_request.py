@@ -56,6 +56,10 @@ def analyze(d,formal=False):
         require(cfg["mode"] in {"regular","monitor","trace"} and cfg["source"] in {"wall","combined"},"condition")
         start=next(r["ns"] for r in events if r["state"]=="UI_APPLIED")+2_000_000_000
         require(end>=start+5_000_000_000,"truncated window")
+        frozen_bytes=(d.parent/"freeze.json").read_bytes()
+        frozen=json.loads(frozen_bytes)
+        require(cfg["freeze"]==hashlib.sha256(frozen_bytes).hexdigest() and
+                type(cfg.get("rotation")) is int and cfg["rotation"]==frozen["rotation"],"frozen camera binding")
         end=start+5_000_000_000
     metrics=measure(events,start,end)
     cohort={}
@@ -106,7 +110,7 @@ def analyze(d,formal=False):
     extra={}
     if formal:
         from formal_window import camera_metrics
-        extra["camera"]=camera_metrics(events,proxies,samples,grouped,set(cohort),start,end,cfg["source"])
+        extra["camera"]=camera_metrics(events,proxies,samples,grouped,set(cohort),start,end,cfg["source"],cfg["rotation"])
     return dict(**extra,session=events[0]["session"],window=metrics,ui_fps=len(cohort)*1e9/(end-start),
                 cohort_ids=list(cohort),clock="elapsedRealtime/BOOTTIME",paired_stages_ms={k:distribution([v[k] for v in cohort.values()]) for k in next(iter(cohort.values()))},
                 model_phases_ms={k:distribution(v) for k,v in model_n.items()},paired_cpu_samples=len(valid),

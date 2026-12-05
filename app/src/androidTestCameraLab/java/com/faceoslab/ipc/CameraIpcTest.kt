@@ -148,6 +148,8 @@ class CameraIpcTest {
         val mode=checkNotNull(args.getString("mode"))
         val source=checkNotNull(args.getString("source"))
         require(mode in setOf("regular","monitor","trace") && source in setOf("wall","combined"))
+        val expectedRotation=checkNotNull(args.getString("rotation")).toInt()
+        require(expectedRotation in setOf(0,90,180,270))
         val image=if(source=="combined")fixture() else null
         val ref=if(image!=null)JSONObject(File(ctx.filesDir,"camera-synthetic-local.json").readText()) else null
         val dir=File(ctx.filesDir,"m6-"+java.util.UUID.randomUUID())
@@ -160,7 +162,11 @@ class CameraIpcTest {
         try {activity().use { page ->
             lateinit var gateway:PoolGateway
             page.onActivity { activity ->
-                activity.startDiagnostic(image,proxyObserver={ journal.add("proxy",it) },benchmarkMode=mode){row ->
+                activity.startDiagnostic(image,proxyObserver={ proxy ->
+                    journal.add("proxy",proxy)
+                    if(proxy["close"]!="ok" || proxy["outcome"] !in setOf("OFFERED","CLOSED","SKIPPED"))
+                        error.compareAndSet(null,"proxy "+proxy["frame"]+": "+proxy["outcome"])
+                },benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
                     val state=row["state"]
                     if(state=="MONITOR_SAMPLE"){
                         val mem=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
@@ -172,8 +178,8 @@ class CameraIpcTest {
                     }else{
                         journal.add("ledger",row)
                         if(state=="UI_APPLIED")first.compareAndSet(0,row["ns"] as Long)
-                        if(state=="CAMERA_RESULT"){
-                            val value=row["summary"].toString()
+                        if(state=="CAMERA_RESULT" || state=="REMOTE_RESULT"){
+                            val value=row[if(state=="REMOTE_RESULT") "digest" else "summary"].toString()
                             val matches=if(ref==null)value=="NO_FACE" else runCatching{
                                 val got=JSONObject(value)
                                 ref.keys().asSequence().toSet()==got.keys().asSequence().toSet() && ref.keys().asSequence().all{ref.getString(it)==got.getString(it)}

@@ -97,6 +97,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         syntheticOnly:Boolean=false,
         benchmarkMode:String?=null,
         exactPreflight:Boolean=false,
+        expectedRotation:Int?=null,
         observe:(Map<String,Any>) -> Unit = {}
     ) {
         if(pool!=null)return
@@ -169,7 +170,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
                     .setResolutionFilter { sizes, _ -> sizes.filter { it.width==640 && it.height==480 } }.build()
             } else if(benchmarkMode!=null)camera.imageAnalysisTargetSize=CameraController.OutputSize(android.util.Size(640,480))
             camera.imageAnalysisBackpressureStrategy=ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver,exactPreflight) }
+            camera.setImageAnalysisAnalyzer(analysis){ image -> consume(gateway,image,fixture,proxyObserver,exactPreflight,expectedRotation) }
             preview.controller=camera
             camera.bindToLifecycle(this)
             val initialization=camera.initializationFuture
@@ -196,7 +197,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         uiSink?.invoke(e.filterKeys{it!="summary"}+mapOf("state" to "UI_APPLIED","ns" to android.os.SystemClock.elapsedRealtimeNanos(),"tid" to android.os.Process.myTid()))
     }
 
-    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?,proxyObserver:((Map<String,Any>)->Unit)?,exactPreflight:Boolean) {
+    private fun consume(source:PoolGateway,image:ImageProxy,fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb?,proxyObserver:((Map<String,Any>)->Unit)?,exactPreflight:Boolean,expectedRotation:Int?) {
         val callbackNs=android.os.SystemClock.elapsedRealtimeNanos()
         val id=frames.incrementAndGet()
         var closeStatus="pending"
@@ -216,6 +217,12 @@ class CameraDiagnosticActivity : ComponentActivity() {
                     "row_strides" to image.planes.map{it.rowStride},"pixel_strides" to image.planes.map{it.pixelStride},
                     "capacity" to RgbSlot.CAPACITY,"camera_session" to session,"epoch" to epoch.get()))
                 if(rawW!=640 || rawH!=480){outcome="SIZE_MISMATCH";return}
+                if(expectedRotation!=null){
+                    if(angle!=expectedRotation){outcome="ROTATION_MISMATCH";return}
+                    if(crop.left!=0 || crop.top!=0 || crop.right!=rawW || crop.bottom!=rawH){
+                        outcome="CROP_MISMATCH";return
+                    }
+                }
             }
             if(pool!==source || !source.isReady())return
             val degrees=image.imageInfo.rotationDegrees
