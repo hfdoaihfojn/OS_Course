@@ -35,7 +35,7 @@ def inspect_arm(d, intra):
         g={e["state"]:e for e in events if e.get("request")==rid}
         phases=json.loads(g["REMOTE_STAGES"]["digest"])
         runs=[(a,b,k) for k,(a,b) in phases.items() if k.startswith("ort_")]
-        require(len(runs)==3 and all(g["REMOTE_RUN_START"]["remote_ns"]<=a<b<=result["remote_ns"] for a,b,k in runs),"model timing")
+        require({k for _,_,k in runs}=={"ort_scrfd_500m_kps","ort_minifas_v2","ort_edgeface_xxs"} and all(g["REMOTE_RUN_START"]["remote_ns"]<=a<b<=result["remote_ns"] for a,b,k in runs),"model timing")
         spans.extend(dict(begin=a,end=b,model=k,request=rid,tid=result["remote_tid"]) for a,b,k in runs)
     spans.sort(key=lambda x:x["begin"])
     require(all(a["end"]<=b["begin"] for a,b in zip(spans,spans[1:])) and len({p["tid"] for p in spans})==1,"overlap or extra worker")
