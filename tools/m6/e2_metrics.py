@@ -9,12 +9,13 @@ from audit_request import analyze
 from audit_wall_preflight import geometry
 
 
-def report(d, *, queue_experiment=False):
+def report(d, *, queue_experiment=False, thread_experiment=False):
     config=json.loads((d/"condition.json").read_bytes())
     freeze=(d.parent/"freeze.json").read_bytes()
     require(hashlib.sha256(freeze).hexdigest()==config["freeze"],"freeze SHA")
     remote=config["execution"]=="remote"
     condition=[config["source"],config["execution"]]
+    if thread_experiment:condition.extend([config["intra"],config["tracking"]])
     if queue_experiment:condition.extend([config["queue"],config["policy"]])
     require(condition==json.loads(freeze)["order"][int(d.name[-2:])-1],"order")
     if remote:

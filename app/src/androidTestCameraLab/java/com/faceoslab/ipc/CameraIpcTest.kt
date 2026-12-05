@@ -271,6 +271,8 @@ class CameraIpcTest {
         val mode=checkNotNull(args.getString("mode"))
         val source=checkNotNull(args.getString("source"))
         require(mode in setOf("regular","monitor","trace") && source in setOf("wall","combined"))
+        val intra=args.getString("e4_intra")?.toInt()
+        val aiPid=java.util.concurrent.atomic.AtomicInteger()
         val direct=args.getString("execution","remote")=="local"
         val expectedRotation=checkNotNull(args.getString("rotation")).toInt()
         require(expectedRotation in setOf(0,90,180,270))
@@ -290,8 +292,9 @@ class CameraIpcTest {
                     journal.add("proxy",proxy)
                     if(proxy["close"]!="ok" || proxy["outcome"] !in setOf("OFFERED","CLOSED","SKIPPED"))
                         error.compareAndSet(null,"proxy "+proxy["frame"]+": "+proxy["outcome"])
-                },directCamera=direct,queueCapacity=args.getString("queue","2").toInt(),dropNew=args.getString("policy","old")=="new",benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
+                },intraOp=intra,directCamera=direct,queueCapacity=args.getString("queue","2").toInt(),dropNew=args.getString("policy","old")=="new",benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
                     val state=row["state"]
+                    if(state=="REMOTE_READY")aiPid.set((row["remote_pid"] as Number).toInt())
                     if(state=="MONITOR_SAMPLE"){
                         val mem=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
                         val thermal=power.currentThermalStatus
@@ -319,9 +322,21 @@ class CameraIpcTest {
                 waitFor("first UI or failure"){first.get()!=0L || error.get()!=null}
                 while(error.get()==null && SystemClock.elapsedRealtimeNanos()<first.get()+7_000_000_000L){journal.checkHealthy();Thread.sleep(20)}
             }finally{
-                page.onActivity{it.stopDiagnostic("E0/E6 结束")}
+                page.onActivity{it.stopDiagnostic("诊断计量结束")}
                 waitFor("released/closed"){gateway.workersShutdown() && gateway.localDescriptors()==0}
                 page.page.analyzerBarrier().get(5,java.util.concurrent.TimeUnit.SECONDS)
+            }
+            if(intra!=null){
+                val pid=aiPid.get()
+                val samples=org.json.JSONArray()
+                val clock=SystemClock.elapsedRealtime()
+                val reader=ProcReader()
+                for(offset in listOf(0L,2000L,5000L)){
+                    Thread.sleep((clock+offset-SystemClock.elapsedRealtime()).coerceAtLeast(0))
+                    samples.put(JSONObject(reader.read(pid)).put("requested_offset_ms",offset)
+                        .put("actual_offset_ms",SystemClock.elapsedRealtime()-clock))
+                }
+                File(ctx.filesDir,"e4-post-"+gateway.session+".json").writeText(samples.toString())
             }
             check(error.get()==null){error.get().toString()}
             assertEquals(1,gateway.snapshot().physicalFree)

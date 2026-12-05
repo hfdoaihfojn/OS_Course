@@ -15,7 +15,7 @@ ORDER=[("wall","local"),("wall","remote"),("combined","remote"),("combined","loc
        ("wall","remote"),("wall","local"),("combined","local"),("combined","remote")]
 
 
-def run(adb, *, out=OUT, order=ORDER, summarize=report, e5=False):
+def run(adb, *, out=OUT, order=ORDER, summarize=report, e5=False, e4=False):
     def cmd(*args,save=None):
         p=subprocess.run([adb,*map(str,args)],capture_output=True,timeout=180)
         with (out/"commands.jsonl").open("a",encoding="utf8") as f:
@@ -43,6 +43,7 @@ def run(adb, *, out=OUT, order=ORDER, summarize=report, e5=False):
             require(sha(apk.read("assets/"+f+".onnx"))==models[m],"model "+m)
         pattern=sha(apk.read("assets/m6/pattern.rgb"))
     cfg=dict(device=device,page_size=4096,rotation=0,order=order,git=subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip(),apk=sha(APP.read_bytes()),test_apk=sha(TEST.read_bytes()),model_lock=BASE["model_lock"],native=native,runtime="1.20.0",pattern=pattern,protocol=sha((out/"protocol.md").read_bytes()))
+    if e4:cfg["trace_config"]=sha(Path(__file__).with_name("request.pbtxt").read_bytes())
     write(out/"freeze.json",cfg)
     for f,pkg,key in [(APP,PKG,"apk"),(TEST,PKG+".test","test_apk")]:
         require(b"Success" in cmd("install","-r","-t",f),"install")
@@ -62,23 +63,37 @@ def run(adb, *, out=OUT, order=ORDER, summarize=report, e5=False):
     cmd("exec-out","run-as",PKG,"cat","files/camera-synthetic-events.json",save=out/"preflight-events.json")
     for index,condition in enumerate(order,1):
         source,execution,*policy=condition
+        if e4:
+            intra,tracking=policy
+            policy=[]
         options=dict(queue=policy[0],policy=policy[1]) if policy else {}
         flags=["-e","queue",str(policy[0]),"-e","policy",policy[1]] if policy else []
+        if e4:
+            options.update(intra=intra,tracking=tracking)
+            flags.extend(["-e","e4_intra",str(intra)])
         d=out/f"run-{index:02}"
         d.mkdir()
         write(d/"condition.json",dict(**options,source=source,execution=execution,mode="regular",rotation=0,freeze=sha((out/"freeze.json").read_bytes())))
         before=inventory()
         cmd("shell","dumpsys","battery",save=d/"battery.txt")
         cmd("shell","dumpsys","activity","exit-info",PKG,save=d/"exit-before.txt")
+        if e4 and tracking:
+            from run_e4 import start_trace,save_trace
+            trace=start_trace(cmd,d)
         try:
             test(cls+"formalCameraWindow",d/"instrument.txt","-e","wallReady","yes","-e","rotation","0","-e","source",source,"-e","mode","regular","-e","execution",execution,*flags)
         finally:
+            if e4 and tracking:save_trace(cmd,d,trace)
             dirs=inventory()-before
             if len(dirs)==1:
                 folder=dirs.pop()
                 for name in ["events.jsonl","samples.jsonl","seal.json"]:
                     cmd("exec-out","run-as",PKG,"cat","files/"+folder+"/"+name,save=d/name)
             cmd("shell","dumpsys","activity","exit-info",PKG,save=d/"exit-after.txt")
+        if e4:
+            session=json.loads((d/"events.jsonl").read_bytes().splitlines()[0])["session"]
+            for file,name in [(f"e4-resources-{session}.jsonl","resources.jsonl"),(f"e4-post-{session}.json","post.json")]:
+                cmd(["exec-out","run-as",PKG,"cat","files/"+file],d/name)
         data=summarize(d)
         events=[json.loads(line) for line in (d/"events.jsonl").read_bytes().splitlines()]
         pids={r[k] for r in events for k in ("pid","remote_pid") if r.get(k)}

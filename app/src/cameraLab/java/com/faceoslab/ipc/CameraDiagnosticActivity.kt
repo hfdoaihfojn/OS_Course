@@ -100,6 +100,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         proxyObserver:((Map<String,Any>)->Unit)? = null,
         syntheticOnly:Boolean=false,
         directCamera:Boolean=false,
+        intraOp:Int?=null,
         queueCapacity:Int=2,
         dropNew:Boolean=false,
         benchmarkMode:String?=null,
@@ -138,6 +139,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         pool=gateway
         gateway.directCamera=directCamera
         gateway.measured=measured
+        gateway.preflightIntra=intraOp
         if(measured){
             uiSink=observe
             val current=DiagnosticMonitor(gateway.session)
