@@ -12,6 +12,7 @@
         <service android:name=".ipc.AiService" android:process=":ai" android:exported="false" />
         <activity android:name=".identity.IdentityActivity" android:exported="false" />
         <activity android:name=".camera.LiveScreen" android:exported="false" />
+        <activity android:name=".camera.PairedFieldActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

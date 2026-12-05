@@ -155,6 +155,7 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     }
                     if (classroomAvailable) {
                         item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java).putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("单身份课堂演示") } }
+                        item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.PairedFieldActivity::class.java)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("E1 同帧对照") } }
                     }
                     item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 研究分数采集") } }
                     item { InfoCard("本地推理", if(classroomAvailable) "课堂演示可注册一位身份，查看活体与匹配结果。研究分数采集使用独立模板库。" else "前摄检测使用本地 SCRFD。研究入口可运行身份与活体模型。") }

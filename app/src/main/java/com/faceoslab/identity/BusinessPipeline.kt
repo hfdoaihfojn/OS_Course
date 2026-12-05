@@ -44,7 +44,7 @@ class BusinessPipeline private constructor(context:Context, private val reposito
  private var lastBox:FloatArray?=null
  private var target=0L
  private var lastTime=-1L
- data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE,val scores:ScoreCapture.Sample?=null,val generation:Long=0,val classroomSaved:Boolean=false)
+ data class Result(val text:String,val templateVersion:Long,val sampleCount:Int=0,val enrollmentToken:Long=0,val validUntilMs:Long=Long.MAX_VALUE,val scores:ScoreCapture.Sample?=null,val generation:Long=0,val classroomSaved:Boolean=false,val policyStatus:DecisionPolicy.Status?=null)
  fun process(image:Rgb,faces:List<ScrfdDetector.Face>,epoch:Long,timeMs:Long,collectScores:Boolean=false,event:(String)->Unit):Result = try {
   processFrame(image,faces,epoch,timeMs,event,collectScores).copy(generation=resultGeneration.get())
  }catch(e:Exception){reset();throw e}
@@ -116,7 +116,7 @@ class BusinessPipeline private constructor(context:Context, private val reposito
      val ranked=snapshot.entries.map{entry->entry.id to entry.templates.maxOf{IdentityMatching.cosine(feature,it)}}.sortedByDescending{it.second}
      ScoreCapture.Sample(0,timeMs,epoch,target,snapshot.version,"MODEL_RESULT",score.toDouble(),ranked.firstOrNull()?.second,if(ranked.size>1)ranked[0].second-ranked[1].second else null,ranked.size,configuration.digest.ifBlank{"unconfigured"},ranked.firstOrNull()?.first?.let{candidateAliases.getOrPut(it){java.util.UUID.randomUUID().toString()}})
     }else null
-    return Result(text,snapshot.version,enrollment.count(),captureToken,deadline,measurement)
+    return Result(text,snapshot.version,enrollment.count(),captureToken,deadline,measurement,policyStatus=decision.status)
    }finally{snapshot.entries.forEach{entry->entry.templates.forEach{it.fill(0f)}}}
   }finally{feature.fill(0f)}
  }
