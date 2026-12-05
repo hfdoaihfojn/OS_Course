@@ -1,0 +1,302 @@
+{
+  "condition": {
+    "queue": 2,
+    "policy": "new",
+    "source": "combined",
+    "execution": "remote",
+    "mode": "regular",
+    "rotation": 0,
+    "freeze": "88501935fb2ef5ae27e1a03bde3d31d3a8d23b766271a6ffba2488e803a43a6a"
+  },
+  "window_ns": [
+    132300109346750,
+    132305109346750
+  ],
+  "ui_ids": [
+    66,
+    73,
+    79,
+    86,
+    92,
+    100,
+    106,
+    113,
+    120,
+    127,
+    134,
+    141,
+    149,
+    156,
+    163,
+    170,
+    177,
+    184,
+    190,
+    198,
+    205
+  ],
+  "ms": {
+    "callback_to_ui": {
+      "n": 21,
+      "mean": 707.8258182857143,
+      "p50": 702.793437,
+      "p95": 740.650573
+    },
+    "conversion": {
+      "n": 21,
+      "mean": 27.791460761904762,
+      "p50": 27.958906,
+      "p95": 28.199688
+    },
+    "queue": {
+      "n": 21,
+      "mean": 446.8227552380952,
+      "p50": 442.422343,
+      "p95": 470.530156
+    },
+    "worker": {
+      "n": 21,
+      "mean": 231.3567358571429,
+      "p50": 230.575,
+      "p95": 235.236354
+    },
+    "application_to_ui": {
+      "n": 21,
+      "mean": 0.563016,
+      "p50": 0.56823,
+      "p95": 0.600156
+    },
+    "pre_scrfd": {
+      "n": 21,
+      "mean": 124.156622,
+      "p50": 123.629739,
+      "p95": 127.088802
+    },
+    "ort_scrfd_500m_kps": {
+      "n": 21,
+      "mean": 38.094717333333335,
+      "p50": 38.024948,
+      "p95": 38.260105
+    },
+    "decode_scrfd": {
+      "n": 21,
+      "mean": 5.61197919047619,
+      "p50": 5.606927,
+      "p95": 5.648594
+    },
+    "pre_pad": {
+      "n": 21,
+      "mean": 2.5084896666666667,
+      "p50": 2.442917,
+      "p95": 2.735052
+    },
+    "ort_minifas_v2": {
+      "n": 21,
+      "mean": 2.2241369047619046,
+      "p50": 2.217605,
+      "p95": 2.28974
+    },
+    "pre_edge": {
+      "n": 21,
+      "mean": 5.067971333333333,
+      "p50": 4.975052,
+      "p95": 5.255521
+    },
+    "ort_edgeface_xxs": {
+      "n": 21,
+      "mean": 3.6284499047619043,
+      "p50": 3.63401,
+      "p95": 3.663281
+    },
+    "shared_write": {
+      "n": 21,
+      "mean": 0.026537761904761908,
+      "p50": 0.024167,
+      "p95": 0.030573
+    },
+    "submit_to_accept": {
+      "n": 21,
+      "mean": 0.29156514285714286,
+      "p50": 0.296354,
+      "p95": 0.338281
+    },
+    "shared_read": {
+      "n": 21,
+      "mean": 0.08117557142857143,
+      "p50": 0.068854,
+      "p95": 0.074948
+    },
+    "callback_delivery": {
+      "n": 21,
+      "mean": 0.1285814761904762,
+      "p50": 0.118281,
+      "p95": 0.179011
+    },
+    "release_ack": {
+      "n": 21,
+      "mean": 0.8636755238095238,
+      "p50": 0.87401,
+      "p95": 0.942917
+    }
+  },
+  "resources": {
+    "main_proc": {
+      "cpu_pct": {
+        "n": 5,
+        "mean": 97.54327486301852,
+        "p50": 97.52223840236555,
+        "p95": 98.91990007515209
+      },
+      "pss_kib": {
+        "n": 5,
+        "mean": 125610.2,
+        "p50": 126747,
+        "p95": 134161
+      },
+      "fd": {
+        "n": 5,
+        "mean": 304.2,
+        "p50": 305,
+        "p95": 306
+      },
+      "threads": {
+        "n": 5,
+        "mean": 48.0,
+        "p50": 48,
+        "p95": 48
+      }
+    },
+    "service_proc": {
+      "cpu_pct": {
+        "n": 5,
+        "mean": 115.34439215359112,
+        "p50": 118.75575749504291,
+        "p95": 123.66506191096012
+      },
+      "pss_kib": {
+        "n": 5,
+        "mean": 137884.6,
+        "p50": 137965,
+        "p95": 144264
+      },
+      "fd": {
+        "n": 5,
+        "mean": 119.0,
+        "p50": 119,
+        "p95": 119
+      },
+      "threads": {
+        "n": 5,
+        "mean": 17.0,
+        "p50": 17,
+        "p95": 17
+      }
+    }
+  },
+  "totals": {
+    "cpu_pct": {
+      "n": 5,
+      "mean": 212.88766701660967,
+      "p50": 217.675657570195,
+      "p95": 221.91885154390565
+    },
+    "pss_kib": {
+      "n": 5,
+      "mean": 263494.8,
+      "p50": 261114,
+      "p95": 271305
+    },
+    "pair_skew_ms": {
+      "n": 5,
+      "mean": 11.129885400000001,
+      "p50": 11.528698,
+      "p95": 11.903281
+    }
+  },
+  "fps": {
+    "CAMERA_OFFER": 30.0,
+    "CAMERA_RESULT": 4.2,
+    "UI_APPLIED": 4.2
+  },
+  "counts": {
+    "QUEUE_CONFIG": 1,
+    "CAMERA_TARGET_CONFIGURED": 1,
+    "REMOTE_READY": 1,
+    "REGISTER_SENT": 1,
+    "REMOTE_REGISTERED": 1,
+    "QUEUED": 34,
+    "CAMERA_OFFER": 229,
+    "DISPATCH": 32,
+    "SENT": 32,
+    "REMOTE_ACCEPTED": 32,
+    "REMOTE_RUN_START": 32,
+    "DROPPED_NEW": 195,
+    "REMOTE_STAGES": 32,
+    "REMOTE_RESULT": 32,
+    "RESULT": 31,
+    "CAMERA_RESULT": 31,
+    "REMOTE_RELEASED": 32,
+    "PHYSICAL_RELEASED": 32,
+    "UI_APPLIED": 31,
+    "CANCELLED_QUEUED": 2,
+    "CANCELLED_CLOSE": 1,
+    "CLOSING": 1,
+    "IGNORED_TERMINAL": 1,
+    "REMOTE_CLOSED": 1,
+    "LOCAL_CLOSED": 1,
+    "UNBOUND": 1
+  },
+  "proxies": 230,
+  "queue_depth": {
+    "time_mean": 1.926799604,
+    "max": 2
+  },
+  "window_counts": {
+    "REMOTE_STAGES": 21,
+    "REMOTE_RESULT": 21,
+    "RESULT": 21,
+    "CAMERA_RESULT": 21,
+    "REMOTE_RELEASED": 21,
+    "PHYSICAL_RELEASED": 21,
+    "UI_APPLIED": 21,
+    "DISPATCH": 21,
+    "SENT": 21,
+    "REMOTE_ACCEPTED": 21,
+    "REMOTE_RUN_START": 21,
+    "DROPPED_NEW": 129,
+    "CAMERA_OFFER": 150,
+    "QUEUED": 21
+  },
+  "offer_cohort": {
+    "DROPPED_NEW": 129,
+    "RESULT": 18,
+    "CANCELLED_CLOSE": 1,
+    "CANCELLED_QUEUED": 2
+  },
+  "latest_source_gap_ms": {
+    "n": 21,
+    "mean": 689.3035760952381,
+    "p50": 695.078177,
+    "p95": 735.218906
+  },
+  "dispatched_wait_ms": {
+    "n": 21,
+    "mean": 448.31689961904766,
+    "p50": 442.422343,
+    "p95": 470.530156
+  },
+  "evicted_wait_ms": {
+    "n": 0,
+    "mean": null,
+    "p50": null,
+    "p95": null
+  },
+  "dropped_source_age_ms": {
+    "n": 129,
+    "mean": 28.260352403100775,
+    "p50": 28.04901,
+    "p95": 30.854166
+  },
+  "min_available_bytes": 7153975296,
+  "max_thermal": 0
+}

@@ -1,0 +1,277 @@
+{
+  "condition": {
+    "queue": 2,
+    "policy": "old",
+    "source": "wall",
+    "execution": "remote",
+    "mode": "regular",
+    "rotation": 0,
+    "freeze": "88501935fb2ef5ae27e1a03bde3d31d3a8d23b766271a6ffba2488e803a43a6a"
+  },
+  "window_ns": [
+    132381586212553,
+    132386586212553
+  ],
+  "ui_ids": [
+    73,
+    80,
+    86,
+    93,
+    99,
+    106,
+    112,
+    119,
+    126,
+    132,
+    138,
+    145,
+    152,
+    158,
+    164,
+    170,
+    179,
+    186,
+    193,
+    203
+  ],
+  "ms": {
+    "callback_to_ui": {
+      "n": 20,
+      "mean": 331.12814305,
+      "p50": 302.564531,
+      "p95": 430.40651
+    },
+    "conversion": {
+      "n": 20,
+      "mean": 29.4737526,
+      "p50": 29.161928,
+      "p95": 32.018802
+    },
+    "queue": {
+      "n": 20,
+      "mean": 59.2196355,
+      "p50": 56.223125,
+      "p95": 79.51349
+    },
+    "worker": {
+      "n": 20,
+      "mean": 240.55575265000002,
+      "p50": 219.03974,
+      "p95": 319.8625
+    },
+    "application_to_ui": {
+      "n": 20,
+      "mean": 0.42136195,
+      "p50": 0.400938,
+      "p95": 0.529844
+    },
+    "pre_scrfd": {
+      "n": 20,
+      "mean": 149.68901825,
+      "p50": 129.896667,
+      "p95": 227.423542
+    },
+    "ort_scrfd_500m_kps": {
+      "n": 20,
+      "mean": 42.102362,
+      "p50": 38.80625,
+      "p95": 57.223854
+    },
+    "decode_scrfd": {
+      "n": 20,
+      "mean": 5.810658800000001,
+      "p50": 5.654948,
+      "p95": 6.51125
+    },
+    "shared_write": {
+      "n": 20,
+      "mean": 0.05691925,
+      "p50": 0.05625,
+      "p95": 0.064322
+    },
+    "submit_to_accept": {
+      "n": 20,
+      "mean": 0.3046563,
+      "p50": 0.304011,
+      "p95": 0.355834
+    },
+    "shared_read": {
+      "n": 20,
+      "mean": 0.28787765,
+      "p50": 0.265053,
+      "p95": 0.388334
+    },
+    "callback_delivery": {
+      "n": 20,
+      "mean": 0.12105969999999999,
+      "p50": 0.111927,
+      "p95": 0.182395
+    },
+    "release_ack": {
+      "n": 20,
+      "mean": 0.63703905,
+      "p50": 0.606927,
+      "p95": 0.834896
+    }
+  },
+  "resources": {
+    "main_proc": {
+      "cpu_pct": {
+        "n": 5,
+        "mean": 105.14695512928274,
+        "p50": 104.741906320276,
+        "p95": 109.02777841759294
+      },
+      "pss_kib": {
+        "n": 5,
+        "mean": 134510.8,
+        "p50": 139414,
+        "p95": 140196
+      },
+      "fd": {
+        "n": 5,
+        "mean": 304.8,
+        "p50": 305,
+        "p95": 306
+      },
+      "threads": {
+        "n": 5,
+        "mean": 44.0,
+        "p50": 44,
+        "p95": 44
+      }
+    },
+    "service_proc": {
+      "cpu_pct": {
+        "n": 5,
+        "mean": 114.23356787161421,
+        "p50": 114.76844713419744,
+        "p95": 121.43251814629528
+      },
+      "pss_kib": {
+        "n": 5,
+        "mean": 136879.2,
+        "p50": 133253,
+        "p95": 147515
+      },
+      "fd": {
+        "n": 5,
+        "mean": 119.0,
+        "p50": 119,
+        "p95": 119
+      },
+      "threads": {
+        "n": 5,
+        "mean": 17.0,
+        "p50": 17,
+        "p95": 17
+      }
+    }
+  },
+  "totals": {
+    "cpu_pct": {
+      "n": 5,
+      "mean": 219.38052300089697,
+      "p50": 218.69317323935627,
+      "p95": 224.4519693008681
+    },
+    "pss_kib": {
+      "n": 5,
+      "mean": 271390.0,
+      "p50": 270500,
+      "p95": 286929
+    },
+    "pair_skew_ms": {
+      "n": 5,
+      "mean": 10.5505932,
+      "p50": 10.404843,
+      "p95": 12.323125
+    }
+  },
+  "fps": {
+    "CAMERA_OFFER": 28.6,
+    "CAMERA_RESULT": 4.0,
+    "UI_APPLIED": 4.0
+  },
+  "counts": {
+    "QUEUE_CONFIG": 1,
+    "CAMERA_TARGET_CONFIGURED": 1,
+    "REMOTE_READY": 1,
+    "REGISTER_SENT": 1,
+    "REMOTE_REGISTERED": 1,
+    "QUEUED": 221,
+    "CAMERA_OFFER": 221,
+    "DISPATCH": 31,
+    "SENT": 31,
+    "REMOTE_ACCEPTED": 31,
+    "REMOTE_RUN_START": 31,
+    "DROPPED_QUEUED": 188,
+    "REMOTE_STAGES": 31,
+    "REMOTE_RESULT": 31,
+    "RESULT": 30,
+    "CAMERA_RESULT": 30,
+    "REMOTE_RELEASED": 31,
+    "PHYSICAL_RELEASED": 31,
+    "UI_APPLIED": 30,
+    "CANCELLED_QUEUED": 2,
+    "CANCELLED_CLOSE": 1,
+    "CLOSING": 1,
+    "IGNORED_TERMINAL": 1,
+    "REMOTE_CLOSED": 1,
+    "LOCAL_CLOSED": 1,
+    "UNBOUND": 1
+  },
+  "proxies": 222,
+  "queue_depth": {
+    "time_mean": 1.9233324586,
+    "max": 2
+  },
+  "window_counts": {
+    "REMOTE_STAGES": 20,
+    "REMOTE_RESULT": 20,
+    "RESULT": 20,
+    "CAMERA_RESULT": 20,
+    "REMOTE_RELEASED": 20,
+    "PHYSICAL_RELEASED": 20,
+    "UI_APPLIED": 20,
+    "DROPPED_QUEUED": 123,
+    "QUEUED": 143,
+    "CAMERA_OFFER": 143,
+    "DISPATCH": 20,
+    "SENT": 20,
+    "REMOTE_ACCEPTED": 20,
+    "REMOTE_RUN_START": 20
+  },
+  "offer_cohort": {
+    "DROPPED_QUEUED": 122,
+    "RESULT": 19,
+    "CANCELLED_CLOSE": 1,
+    "CANCELLED_QUEUED": 1
+  },
+  "latest_source_gap_ms": {
+    "n": 20,
+    "mean": 309.7417993,
+    "p50": 301.264687,
+    "p95": 402.98276
+  },
+  "dispatched_wait_ms": {
+    "n": 20,
+    "mean": 59.16200265,
+    "p50": 56.223125,
+    "p95": 79.51349
+  },
+  "evicted_wait_ms": {
+    "n": 123,
+    "mean": 68.19255840650406,
+    "p50": 67.517292,
+    "p95": 95.371458
+  },
+  "dropped_source_age_ms": {
+    "n": 123,
+    "mean": 100.44417851219512,
+    "p50": 98.723542,
+    "p95": 126.553698
+  },
+  "min_available_bytes": 7042379776,
+  "max_thermal": 0
+}
