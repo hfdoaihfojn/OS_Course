@@ -138,7 +138,10 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
             }
             when (page) {
                 0 -> {
-                    item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("打开前摄检测（本地、不保存图像）") } }
+                    if (classroomAvailable) {
+                        item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java).putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)) }, modifier = Modifier.fillMaxWidth()) { Text("单身份课堂演示") } }
+                    }
+                    item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("打开前摄检测（本地、不保存图像）") } }
                     item {
                         InfoCard("相机权限", when (permissionState) {
                             CameraPermissionState.GRANTED -> "已授权。授权状态不代表相机或模型已经运行。"
@@ -154,7 +157,6 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                         }) { Text("打开应用权限设置") }
                     }
                     if (classroomAvailable) {
-                        item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java).putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("单身份课堂演示") } }
                         item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.PairedFieldActivity::class.java)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("E1 同帧对照") } }
                     }
                     item { OutlinedButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("M4 研究分数采集") } }

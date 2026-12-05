@@ -31,12 +31,13 @@ class M4ClassroomTest {
                                 stages.add(stage)
                             }
                             monitor.publish(sample, frame.detectorMs)
-                            assertTrue(monitor.text(1).contains("最近 ${index + 1} 帧"))
+                            val readings = monitor.readings(1)
+                            assertTrue(readings.performance.contains("最近 ${index + 1} 帧"))
                             if (input === blank) {
                                 assertTrue(frame.faces.isEmpty())
                                 assertNull(sample.padMs)
                                 assertNull(sample.embedMs)
-                                assertTrue(monitor.text(1).contains("活体 未执行 · 特征 未执行"))
+                                assertTrue(readings.stages.contains("活体 未执行 · 特征 未执行"))
                                 continue
                             }
                             assertEquals(1, frame.faces.size)

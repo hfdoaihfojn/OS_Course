@@ -68,8 +68,10 @@ internal class ClassroomMonitor {
 
     @Synchronized fun invalidateFrame() { last = null }
 
-    /** Called on the UI thread at 2 Hz, only while the panel is visible. */
-    @Synchronized fun text(available: Int): String {
+    data class Readings(val queue: String, val performance: String, val stages: String)
+
+    /** Sample once on the UI thread for all three visible groups. */
+    @Synchronized fun readings(available: Int): Readings {
         val now = SystemClock.elapsedRealtime()
         val cpu = Process.getElapsedCpuTime()
         val interval = now - lastSample
@@ -79,13 +81,15 @@ internal class ClassroomMonitor {
         val runtime = Runtime.getRuntime()
         val heapMiB = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
         val fps = if (now > started) String.format(Locale.ROOT, "%.1f", applied * 1000.0 / (now - started)) else "—"
-        return buildString {
+        val queue = buildString {
             append("课堂单进程  PID ${Process.myPid()} · UI TID ${Process.myTid()}\n")
             append("准入 $admitted · 忙丢弃 $droppedBusy · 已应用 $applied · 占用 ${1 - available}/1\n")
             val offered = admitted + droppedBusy
             val dropRate = if (offered == 0L) "等待回调" else
                 String.format(Locale.ROOT, "%.1f%%", 100.0 * droppedBusy / offered)
-            append("本进程信号量 · 可用许可 $available/1 · 忙丢弃率 $dropRate（应用不排队）\n")
+            append("本进程信号量 · 可用许可 $available/1 · 忙丢弃率 $dropRate（应用不排队）")
+        }
+        val performance = buildString {
             append("开窗平均 $fps 结果/秒 · 进程 CPU $cpuText · Java 堆 $heapMiB MiB\n")
             val quantiles = requestTimes.percentiles()
             val latency = quantiles?.let { "${millisText(it.first)} / ${millisText(it.second)} ms" } ?: "等待结果"
@@ -96,7 +100,9 @@ internal class ClassroomMonitor {
                 count == 0L -> "等待有效窗口帧"
                 else -> "${windowFrames.overBudget}/$count"
             }
-            append("窗口绘制超预算：$budget · 漏收绘制报告 ${windowFrames.droppedReports}\n")
+            append("窗口绘制超预算：$budget · 漏收绘制报告 ${windowFrames.droppedReports}")
+        }
+        val stages = buildString {
             val f = last
             if (f == null) append("等待可显示的帧")
             else {
@@ -109,6 +115,7 @@ internal class ClassroomMonitor {
                 append("检测 $detectedMs ms · 活体 ${duration(f.padMs)} · 特征 ${duration(f.embedMs)}")
             }
         }
+        return Readings(queue, performance, stages)
     }
 
     private fun duration(ms: Long?) = ms?.let { "$it ms" } ?: "未执行"

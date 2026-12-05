@@ -20,6 +20,42 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class ClassroomMonitorPageTest {
+    @Test fun classroomLayoutKeepsPreviewWhenReadingsExpand() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        inst.runOnMainSync {
+            for ((width, height) in listOf(360 to 720, 720 to 360)) {
+                val base = inst.targetContext
+                val config = android.content.res.Configuration(base.resources.configuration).apply {
+                    orientation = if (width > height) android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                                  else android.content.res.Configuration.ORIENTATION_PORTRAIT
+                    fontScale = 1.5f
+                }
+                val ctx = android.view.ContextThemeWrapper(base.createConfigurationContext(config), R.style.Theme_FaceOSLab)
+                val room = com.faceoslab.camera.ClassroomLiveView(ctx, false)
+                fun layout() {
+                    fun spec(dp: Int) = android.view.View.MeasureSpec.makeMeasureSpec(
+                        com.faceoslab.ui.ClassroomStyle.dp(ctx, dp), android.view.View.MeasureSpec.EXACTLY)
+                    room.measure(spec(width), spec(height))
+                    room.layout(0, 0, room.measuredWidth, room.measuredHeight)
+                }
+                layout()
+                val before = room.camera.width to room.camera.height
+                assertTrue(before.first > 0 && before.second > 0)
+                room.showFrame(41, 1, 17, 55)
+                room.showMonitor(com.faceoslab.camera.ClassroomMonitor.Readings("排队测试", "资源测试", "阶段测试"))
+                layout()
+                assertEquals(before, room.camera.width to room.camera.height)
+                val labels = room.descendants.filterIsInstance<TextView>()
+                assertTrue(labels.any { it.text == "17 ms" })
+                assertTrue(labels.any { it.text == "55 ms" })
+                room.clearFrame()
+                room.hideMonitor()
+                assertTrue(labels.none { it.text == "排队测试" })
+                assertTrue(labels.none { it.text == "17 ms" || it.text == "55 ms" })
+            }
+        }
+    }
+
     @Test fun snapshotReportsCurrentProcessMemory() {
         val inst = InstrumentationRegistry.getInstrumentation()
         var mainTid = 0

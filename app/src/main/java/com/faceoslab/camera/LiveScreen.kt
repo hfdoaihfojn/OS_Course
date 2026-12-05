@@ -13,6 +13,7 @@ import androidx.camera.view.PreviewView
 import androidx.camera.view.transform.*
 import androidx.core.content.ContextCompat
 import com.faceoslab.R
+import com.faceoslab.ui.ClassroomStyle
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -60,12 +61,11 @@ class LiveScreen:ComponentActivity(){
   }
  }
  private var monitorButton:Button?=null
- private var monitorScroll:ScrollView?=null
- private var monitorText:TextView?=null
+ private var classroomView:ClassroomLiveView?=null
  private val refreshMonitor=object:Runnable {
   override fun run(){
    val current=monitor?:return
-   monitorText?.text=current.text(gate.available)
+   classroomView?.showMonitor(current.readings(gate.available))
    main.postDelayed(this,500)
   }
  }
@@ -74,8 +74,7 @@ class LiveScreen:ComponentActivity(){
   renderListener?.let { window.removeOnFrameMetricsAvailableListener(it) }
   renderListener=null
   main.removeCallbacks(refreshMonitor)
-  monitorText?.text=""
-  monitorScroll?.visibility=View.GONE
+  classroomView?.hideMonitor()
   monitorButton?.text="系统状态"
  }
  private var waitingForSave:Long?=null
@@ -111,10 +110,15 @@ class LiveScreen:ComponentActivity(){
  private val session=java.util.UUID.randomUUID().toString()
  private fun event(id:Long,name:String){M3TestHooks.event?.invoke(session,id,name);android.util.Log.i("FaceOSFrame","session=$session frameId=$id requestId=$id event=$name ns=${SystemClock.elapsedRealtimeNanos()} generation=${generation.get()} pid=${android.os.Process.myPid()} tid=${android.os.Process.myTid()}")}
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
-  val layout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};status=TextView(this).apply{text="仅本地实时检测，不保存图像。准备模型…"};layout.addView(status)
+  val room=if(classroom)ClassroomLiveView(this,intent.hasExtra("enroll")) else null
+  classroomView=room
+  val layout=room?.controls ?: LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  status=room?.headline ?: TextView(this).also{layout.addView(it)}
+  status.text="仅本地实时检测，不保存图像。准备模型…"
   val actions=LinearLayout(this)
   layout.addView(actions)
-  actions.addView(Button(this).apply{text="关闭检测";setOnClickListener{finish()}})
+  val close=Button(this).apply{text="关闭检测";setOnClickListener{finish()}}
+  if(room==null)actions.addView(close)
   retryStartup=Button(this).apply {
    id=R.id.retry_startup
    visibility=View.GONE
@@ -126,8 +130,8 @@ class LiveScreen:ComponentActivity(){
     }else if(ready)bind() else startModels()
    }
   }
-  actions.addView(retryStartup)
-  if(classroom){
+  if(room==null)actions.addView(retryStartup)
+  if(room!=null){
    monitorButton=Button(this).apply {
     text="系统状态"
     setOnClickListener {
@@ -136,21 +140,19 @@ class LiveScreen:ComponentActivity(){
       monitor=current
       observeWindowFrames(current)
       text="收起系统状态"
-      monitorScroll?.visibility=View.VISIBLE
       refreshMonitor.run()
      }else closeMonitor()
     }
    }
-   actions.addView(monitorButton)
-   val info=TextView(this).apply { textSize=13f }
-   monitorText=info
-   // Bound the viewport instead of the text so all rows remain reachable at large font sizes.
-   val panel=ScrollView(this).apply { addView(info); visibility=View.GONE }
-   layout.addView(panel,LinearLayout.LayoutParams(-1,(104*resources.displayMetrics.density).toInt()))
-   monitorScroll=panel
+   actions.addView(ClassroomStyle.button(checkNotNull(monitorButton),primary=true),LinearLayout.LayoutParams(0,-2,1f))
+   actions.addView(ClassroomStyle.button(close),LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=ClassroomStyle.dp(this@LiveScreen,8)})
+   layout.addView(ClassroomStyle.button(retryStartup),LinearLayout.LayoutParams(-1,-2).apply{topMargin=ClassroomStyle.dp(this@LiveScreen,6)})
    if(intent.getBooleanExtra(com.faceoslab.identity.ClassroomDemo.SHOW_MONITOR,false))monitorButton?.performClick()
   }
-  if(intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="开始/重新采样3帧";setOnClickListener{if(!ready){status.text="正在准备模型，请稍候再开始";return@setOnClickListener};business?.enrollment?.arm();waitingForSave=null;reviewing=false;status.text=if(classroom)"请保持本人单独入镜，正在核验活体" else "请保持本人单独入镜，采样不代表活体通过"}})
+  if(intent.hasExtra("enroll")){
+   val sample=Button(this).apply{text="开始/重新采样3帧";setOnClickListener{if(!ready){status.text="正在准备模型，请稍候再开始";return@setOnClickListener};business?.enrollment?.arm();waitingForSave=null;reviewing=false;status.text=if(classroom)"请保持本人单独入镜，正在核验活体" else "请保持本人单独入镜，采样不代表活体通过"}}
+   if(room!=null)layout.addView(ClassroomStyle.button(sample,primary=true),0,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=ClassroomStyle.dp(this@LiveScreen,6)}) else layout.addView(sample)
+  }
   if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
    captureStatus=TextView(this).apply{text="分数采集未开启"};layout.addView(captureStatus)
    layout.addView(Button(this).apply{text="实验分数采集 / 停止";setOnClickListener{
@@ -171,9 +173,12 @@ class LiveScreen:ComponentActivity(){
      try{for(name in listOf("m4-private-scores","m4-private-maps")){val root=java.io.File(filesDir,name);root.listFiles()?.forEach{file->check(file.isFile && file.delete())}};main.post{if(alive.get())captureStatus.text="手机实验分数已删除"}}catch(_:Exception){main.post{if(alive.get())captureStatus.text="删除未完整完成，请重试"}}
     }}.show()
   }})
-  val frame=FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay);layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f));setContentView(layout)
-  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(layout){v,insets->val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());val margin=(16*resources.displayMetrics.density).toInt();v.setPadding(bars.left+margin,bars.top,bars.right+margin,bars.bottom);insets}
-  androidx.core.view.ViewCompat.requestApplyInsets(layout)
+  val frame=room?.camera ?: FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay)
+  if(room==null)layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
+  val root=room ?: layout
+  setContentView(root)
+  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());val margin=ClassroomStyle.dp(this,16);val gap=if(room==null)0 else ClassroomStyle.dp(this,8);v.setPadding(bars.left+margin,bars.top+gap,bars.right+margin,bars.bottom+gap);insets}
+  androidx.core.view.ViewCompat.requestApplyInsets(root)
   orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){closeMonitor();generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
   startModels()
@@ -207,7 +212,7 @@ class LiveScreen:ComponentActivity(){
    }
   }} catch(e:java.util.concurrent.RejectedExecutionException) { modelFailure=getString(R.string.model_close_required);event(0,"MODEL_REJECTED");clearResults() }
  }
- private fun clearResults(){monitor?.invalidateFrame();businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;waitingForSave=null;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
+ private fun clearResults(){monitor?.invalidateFrame();classroomView?.clearFrame();businessUiSequence++;business?.enrollment?.clear();reviewDialog?.dismiss();reviewDialog=null;reviewing=false;waitingForSave=null;businessText=null;overlay.faces=emptyList();overlay.invalidate();status.text=modelFailure ?: "等待新的检测结果"}
  private fun valid(epoch:Long)=alive.get() && active && epoch==generation.get()
  private fun bind(){if(!alive.get() || !active || !ready || bindEpoch!=null || cameraUseCase!=null)return
   retryStartup.visibility=View.GONE
@@ -353,7 +358,18 @@ class LiveScreen:ComponentActivity(){
    }
   }catch(e:Exception){main.post{if(valid(epoch)){status.text="采样已失效，请重新采样";reviewing=false}}}}}catch(_:java.util.concurrent.RejectedExecutionException){reviewing=false}
  }
- private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long,detectorMs:Long?=null){overlay.faces=faces;overlay.invalidate();val stage=detectorMs?.let{"；检测阶段 $it ms"}.orEmpty();status.text="检测 ${faces.size} 人$stage；回调至应用 $elapsedMs ms；帧 $id"+(businessText?.let{"\n$it"}?:"");event(id,"APPLIED")}
+ private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long,detectorMs:Long?=null){
+  overlay.faces=faces;overlay.invalidate()
+  val room=classroomView
+  if(room!=null){
+   status.text=businessText ?: if(faces.isEmpty())"无人脸" else "等待有效判定"
+   room.showFrame(id,faces.size,detectorMs,elapsedMs)
+  }else{
+   val stage=detectorMs?.let{"；检测阶段 $it ms"}.orEmpty()
+   status.text="检测 ${faces.size} 人$stage；回调至应用 $elapsedMs ms；帧 $id"+(businessText?.let{"\n$it"}?:"")
+  }
+  event(id,"APPLIED")
+ }
  internal fun epochForTest()=generation.get()
  internal fun applyForTest(id:Long,epoch:Long){postOutcome(id,epoch,checkNotNull(gate.tryEnter())){showResult(id,listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f)),1)}}
  internal fun bindingPendingForTest()=bindEpoch!=null
