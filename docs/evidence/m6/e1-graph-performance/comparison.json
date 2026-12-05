@@ -1,0 +1,284 @@
+{
+  "rounds": [
+    {
+      "round": 1,
+      "arm": "NO_OPT",
+      "load_ms": 9.870938,
+      "run_ms": {
+        "n": 30,
+        "mean": 76.2324079,
+        "p50": 58.557708500000004,
+        "p95": 148.3406817
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 2,
+      "arm": "ALL_OPT",
+      "load_ms": 19.320156,
+      "run_ms": {
+        "n": 30,
+        "mean": 75.36957453333333,
+        "p50": 74.9567705,
+        "p95": 77.3738258
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 3,
+      "arm": "ALL_OPT",
+      "load_ms": 22.648386,
+      "run_ms": {
+        "n": 30,
+        "mean": 76.43135573333333,
+        "p50": 76.2812755,
+        "p95": 77.67121885
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 4,
+      "arm": "NO_OPT",
+      "load_ms": 14.431146,
+      "run_ms": {
+        "n": 30,
+        "mean": 79.34668756666666,
+        "p50": 79.1444015,
+        "p95": 80.9184348
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 5,
+      "arm": "ALL_OPT",
+      "load_ms": 17.927969,
+      "run_ms": {
+        "n": 30,
+        "mean": 74.81221013333334,
+        "p50": 74.6735415,
+        "p95": 75.2663697
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 6,
+      "arm": "NO_OPT",
+      "load_ms": 8.77224,
+      "run_ms": {
+        "n": 30,
+        "mean": 104.80964753333333,
+        "p50": 123.22518199999999,
+        "p95": 147.81695285
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 7,
+      "arm": "NO_OPT",
+      "load_ms": 13.430677,
+      "run_ms": {
+        "n": 30,
+        "mean": 77.6932933,
+        "p50": 77.647291,
+        "p95": 78.0533154
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    },
+    {
+      "round": 8,
+      "arm": "ALL_OPT",
+      "load_ms": 11.659115,
+      "run_ms": {
+        "n": 30,
+        "mean": 81.11622926666666,
+        "p50": 75.057604,
+        "p95": 131.66810149999992
+      },
+      "before": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      },
+      "after": {
+        "thermal_status": 0,
+        "interactive": true,
+        "power_save": false,
+        "battery_deci_c": 329,
+        "battery_level": 28,
+        "plugged": 2
+      }
+    }
+  ],
+  "arms": {
+    "NO_OPT": {
+      "load_ms": {
+        "n": 4,
+        "mean": 11.62625025,
+        "p50": 11.650807499999999,
+        "p95": 14.28107565
+      },
+      "run_ms": {
+        "n": 120,
+        "mean": 84.52050907499999,
+        "p50": 78.099974,
+        "p95": 147.74708314999998
+      }
+    },
+    "ALL_OPT": {
+      "load_ms": {
+        "n": 4,
+        "mean": 17.8889065,
+        "p50": 18.6240625,
+        "p95": 22.1491515
+      },
+      "run_ms": {
+        "n": 120,
+        "mean": 76.93234241666667,
+        "p50": 75.057604,
+        "p95": 77.6910966
+      }
+    }
+  },
+  "pairs": [
+    {
+      "rounds": [
+        1,
+        2
+      ],
+      "load_delta_ms": 9.449218,
+      "run_delta_ms": -0.8628333666666634
+    },
+    {
+      "rounds": [
+        3,
+        4
+      ],
+      "load_delta_ms": 8.217239999999999,
+      "run_delta_ms": -2.915331833333326
+    },
+    {
+      "rounds": [
+        5,
+        6
+      ],
+      "load_delta_ms": 9.155729000000001,
+      "run_delta_ms": -29.997437399999995
+    },
+    {
+      "rounds": [
+        7,
+        8
+      ],
+      "load_delta_ms": -1.7715619999999994,
+      "run_delta_ms": 3.422935966666671
+    }
+  ]
+}
