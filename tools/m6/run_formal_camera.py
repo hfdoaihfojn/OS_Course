@@ -58,7 +58,7 @@ def preflight_binding(cfg):
     seals = sorted(directory.glob("preflight-*/seal.json"))
     reports = [audit_fixed_wall(p.parent) for p in seals]
     require(len(reports) == 2 and reports[0]["session"] != reports[1]["session"]
-            and reports == json.loads((directory / "audit.json").read_bytes())
+            and json.loads(json.dumps(reports)) == json.loads((directory / "audit.json").read_bytes())
             and reports[0]["config"] == reports[1]["config"]
             and cfg["rotation"] == 0 and reports[0]["config"][:7] == [640,480,0,0,0,640,480], "preflight sessions")
     return {str(p.relative_to(directory).as_posix()): sha(p.read_bytes())
