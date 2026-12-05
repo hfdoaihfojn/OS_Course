@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
             val tint = colorResource(R.color.classroom_accent_soft)
             val colors = base.copy(
                 primary = accent, onPrimary = colorResource(R.color.classroom_on_accent),
-                surfaceTint = accent, secondaryContainer = tint, onSecondaryContainer = accent,
+                surfaceTint = accent, secondaryContainer = tint, onSecondaryContainer = colorResource(R.color.classroom_on_soft),
                 background = colorResource(R.color.classroom_canvas), onBackground = ink,
                 surface = card, surfaceContainer = card, surfaceContainerHighest = card,
                 onSurface = ink, onSurfaceVariant = colorResource(R.color.classroom_secondary),
@@ -141,10 +141,14 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
-                Text("FaceOS Lab", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(pages[page], style = MaterialTheme.typography.headlineLarge)
-                Text("前摄人脸分析与操作系统实验", style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+                    color = colorResource(R.color.classroom_feature), contentColor = colorResource(R.color.classroom_on_feature)) {
+                    Column(Modifier.padding(horizontal = 22.dp, vertical = 16.dp)) {
+                        Text("FaceOS Lab", style = MaterialTheme.typography.labelLarge, color = colorResource(R.color.classroom_feature_detail))
+                        Text(pages[page], style = MaterialTheme.typography.headlineLarge)
+                        Text("前摄人脸分析与操作系统实验", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 exportMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }

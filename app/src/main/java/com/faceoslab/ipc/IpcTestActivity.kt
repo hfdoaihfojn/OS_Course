@@ -11,6 +11,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.faceoslab.R
+import com.faceoslab.ui.ClassroomStyle
 import java.util.Locale
 
 class IpcTestActivity : ComponentActivity() {
@@ -26,13 +27,18 @@ class IpcTestActivity : ComponentActivity() {
         val margin = (16 * resources.displayMetrics.density).toInt()
         ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left + margin, bars.top, bars.right + margin, bars.bottom)
+            view.setPadding(bars.left + margin, bars.top + margin, bars.right + margin, bars.bottom + margin)
             insets
         }
-        val summary = TextView(this)
-        val log = TextView(this)
-        content.addView(TextView(this).apply { setText(R.string.ipc_test_title); textSize = 20f })
-        content.addView(summary)
+        fun row() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ClassroomStyle.dp(this@IpcTestActivity, 8) }
+        val summary = ClassroomStyle.label(TextView(this), 16f, true).apply {
+            setPadding(margin, margin, margin, margin)
+            background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_feature), 16)
+            setTextColor(context.getColor(R.color.classroom_on_feature))
+        }
+        val log = ClassroomStyle.label(TextView(this), 14f)
+        content.addView(ClassroomStyle.label(TextView(this), 24f, true).apply { setText(R.string.ipc_test_title) })
+        content.addView(summary, row())
         fun render() {
             summary.text = getString(R.string.ipc_summary, stats.connection, Process.myPid(),
                 stats.servicePid?.toString() ?: "—", stats.sent, stats.completed,
@@ -47,7 +53,8 @@ class IpcTestActivity : ComponentActivity() {
             log.text = lines.joinToString("\n")
         }
         fun button(label: Int, action: () -> Unit) {
-            content.addView(Button(this).apply { setText(label); setOnClickListener { action() } })
+            val control = Button(this).apply { setText(label); setOnClickListener { action() } }
+            content.addView(ClassroomStyle.button(control, primary = label == R.string.ipc_connect), row())
         }
         button(R.string.ipc_connect) { gateway.close(); gateway.bind() }
         button(R.string.ipc_send) { gateway.submit(7, 100) }

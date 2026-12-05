@@ -61,14 +61,15 @@ class RecoveryActivity : ComponentActivity() {
         content.addView(ClassroomStyle.label(TextView(this), 24f, true).apply { text = "推理服务恢复实验" })
         content.addView(ClassroomStyle.label(TextView(this), 15f).apply { setText(R.string.ipc_model_recovery_scope) }, row(4))
         status = ClassroomStyle.label(TextView(this), 16f, true).apply {
-            background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_card), 16)
+            background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_feature), 16)
+            setTextColor(context.getColor(R.color.classroom_on_feature))
             setPadding(margin, margin, margin, margin)
             content.addView(this, row(12))
         }
         connect = button("连接并验证三模型", primary = true) {
             if (cycle.start()) { lines.clear(); started = SystemClock.elapsedRealtime(); bindEpoch() }
         }
-        repeatProbe = button("再运行一次固定输入") {
+        repeatProbe = button("再运行一次固定输入", primary = true) {
             if (cycle.verifyAgain()) { submit(ProbeMode.VERIFY); render() }
         }
         fault = button("模拟推理服务意外退出") {

@@ -1,13 +1,17 @@
 <resources>
-    <color name="classroom_canvas">#F6F5F7</color>
-    <color name="classroom_card">#FFFFFF</color>
-    <color name="classroom_ink">#211F24</color>
-    <color name="classroom_secondary">#625D66</color>
-    <color name="classroom_accent">#BB1749</color>
-    <color name="classroom_on_accent">#FFFFFF</color>
-    <color name="classroom_accent_soft">#FBE5EC</color>
-    <color name="classroom_line">#A19AA3</color>
-    <color name="classroom_match">#166447</color>
-    <color name="classroom_unknown">#824B11</color>
-    <color name="classroom_attack">#A82521</color>
+    <color name="classroom_canvas">#F6F0E5</color>
+    <color name="classroom_card">#FFFBF4</color>
+    <color name="classroom_ink">#19332F</color>
+    <color name="classroom_secondary">#485D53</color>
+    <color name="classroom_accent">#9D4322</color>
+    <color name="classroom_on_accent">#FFFAF3</color>
+    <color name="classroom_accent_soft">#DBE9DE</color>
+    <color name="classroom_line">#78897C</color>
+    <color name="classroom_match">#176245</color>
+    <color name="classroom_unknown">#78480B</color>
+    <color name="classroom_attack">#A32932</color>
+    <color name="classroom_feature">#173F3A</color>
+    <color name="classroom_on_feature">#FFF7E5</color>
+    <color name="classroom_feature_detail">#F6B283</color>
+    <color name="classroom_on_soft">#234F43</color>
 </resources>

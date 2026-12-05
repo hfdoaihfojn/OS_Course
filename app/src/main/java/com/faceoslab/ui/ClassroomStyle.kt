@@ -40,7 +40,7 @@ internal object ClassroomStyle {
             color = ColorStateList(states, intArrayOf(context.getColor(R.color.classroom_canvas), if (primary) accent else secondaryFill))
         }
         backgroundTintList = null
-        val foreground = if (primary) context.getColor(R.color.classroom_on_accent) else accent
+        val foreground = context.getColor(if (primary) R.color.classroom_on_accent else R.color.classroom_on_soft)
         val ripple = androidx.core.graphics.ColorUtils.setAlphaComponent(foreground, 32)
         background = RippleDrawable(ColorStateList.valueOf(ripple), fill, null)
         setTextColor(ColorStateList(states, intArrayOf(context.getColor(R.color.classroom_secondary), foreground)))
