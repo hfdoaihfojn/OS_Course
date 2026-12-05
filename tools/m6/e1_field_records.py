@@ -92,31 +92,87 @@ def pull(adb):
             temp.replace(path)
 
 
-def summarize(directory):
-    attempts = []
+def records(directory):
     for path in sorted(directory.glob("*.json")):
-        r = json.loads(path.read_bytes())
-        validate(r,path.name)
-        rows = r["rows"]
-        pairs = [x for x in rows if "error" not in x]
-        item = {k:r[k] for k in ("id","scene","template_version","reason","duration_ms")}
-        item.update(frames=len(rows), input_or_pair_errors=len(rows)-len(pairs),
-                    state_disagreements=sum(x["on"]["state"] != x["off"]["state"] for x in pairs),
-                    face_count_disagreements=sum(x["on"]["faces"] != x["off"]["faces"] for x in pairs))
-        for arm in ("off","on"):
-            states = Counter(x[arm]["state"] for x in pairs)
-            item[arm] = dict(states=dict(states), ever_matched=states["MATCH"]>0,
-                             ever_stable_live=bool(states["MATCH"]+states["UNKNOWN"]+states["UNCERTAIN"]),
-                             ever_attack=states["ATTACK_SUSPECTED"]>0, ever_unknown=states["UNKNOWN"]>0)
-        attempts.append(item)
-    return attempts
+        record = json.loads(path.read_bytes())
+        validate(record, path.name)
+        yield record
+
+
+def attempt_summary(r):
+    rows = r["rows"]
+    pairs = [x for x in rows if "error" not in x]
+    item = {k:r[k] for k in ("id","scene","template_version","reason","duration_ms")}
+    item.update(frames=len(rows), input_or_pair_errors=len(rows)-len(pairs),
+                state_disagreements=sum(x["on"]["state"] != x["off"]["state"] for x in pairs),
+                face_count_disagreements=sum(x["on"]["faces"] != x["off"]["faces"] for x in pairs))
+    for arm in ("off","on"):
+        states = Counter(x[arm]["state"] for x in pairs)
+        item[arm] = dict(states=dict(states), ever_matched=states["MATCH"]>0,
+                         ever_stable_live=bool(states["MATCH"]+states["UNKNOWN"]+states["UNCERTAIN"]),
+                         ever_attack=states["ATTACK_SUSPECTED"]>0, ever_unknown=states["UNKNOWN"]>0)
+    return item
+
+
+def summarize(directory):
+    return [attempt_summary(r) for r in records(directory)]
+
+
+def group_summary(attempts):
+    """Summarize a single scenario and template revision, with timed windows as the denominator."""
+    stops = Counter(r["reason"] for r in attempts)
+    complete = [r for r in attempts if r["reason"] == "WINDOW_COMPLETE"]
+    items = [attempt_summary(r) for r in complete]
+    flags = ("ever_matched", "ever_stable_live", "ever_attack", "ever_unknown")
+    result = {
+        "local_stop_reasons": dict(stops), "complete_attempts": len(complete),
+        "frames": sum(x["frames"] for x in items),
+        "row_errors": sum(x["input_or_pair_errors"] for x in items),
+        "state_disagreements": sum(x["state_disagreements"] for x in items),
+        "face_count_disagreements": sum(x["face_count_disagreements"] for x in items),
+    }
+    for arm in ("off", "on"):
+        states = Counter()
+        for x in items:
+            states.update(x[arm]["states"])
+        outcomes = {flag: sum(x[arm][flag] for x in items) for flag in flags}
+        outcomes["neither_live_nor_attack"] = sum(
+            not (x[arm]["ever_stable_live"] or x[arm]["ever_attack"]) for x in items)
+        result[arm] = {"frame_states": dict(states), "attempt_outcomes": outcomes}
+
+    pairs = [row for r in complete for row in r["rows"] if "error" not in row]
+    for field in ("pad", "cosine"):
+        values = [(row["off"][field], row["on"][field]) for row in pairs]
+        deltas = [abs(a - b) for a, b in values if a is not None and b is not None]
+        result[field] = {
+            "both_available": len(deltas),
+            "one_available": sum((a is None) != (b is None) for a, b in values),
+            "neither_available": sum(a is None and b is None for a, b in values),
+            "nonzero_differences": sum(delta > 0 for delta in deltas),
+            "max_abs_difference": max(deltas, default=None),
+        }
+    return result
+
+
+def grouped(directory):
+    batches = {}
+    for r in records(directory):
+        batches.setdefault((r["scene"], r["template_version"]), []).append(r)
+    return {
+        "missing_scenes": [s for s in SCENES if not any(key[0] == s for key in batches)],
+        "groups": [
+            {"scene": scene, "template_version": version, **group_summary(attempts)}
+            for (scene, version), attempts in sorted(batches.items())
+        ],
+    }
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--pull",action="store_true")
     cli.add_argument("--adb",default="adb")
+    cli.add_argument("--grouped", action="store_true", help="aggregate local receipts by scene and template version")
     args = cli.parse_args()
     if args.pull:
         pull(args.adb)
-    print(json.dumps(summarize(PRIVATE),ensure_ascii=False,indent=2))
+    print(json.dumps(grouped(PRIVATE) if args.grouped else summarize(PRIVATE),ensure_ascii=False,indent=2))

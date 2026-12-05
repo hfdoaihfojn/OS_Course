@@ -8,6 +8,8 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 最新普通包可在身份页分别管理课堂库与研究库，系统页可查看主进程 PSS，课堂监控可看最近结果的 P50/P95 和窗口绘制超预算次数。新版待 K90 核查。[入口、指标与核查步骤](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
 
+课堂前摄面板还可查看实际单许可信号量、忙丢弃率和同一帧从回调到界面应用的四段耗时。现场使用的 K90 仍保留原 E1 版本。[帧许可实现](app/src/main/java/com/faceoslab/camera/CameraFrameGate.kt) · [I/O 时序口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查)
+
 2026-12-05 · K90 已完成本人和屏幕照片各 3 次 E1 现场对照。图优化开关两侧在 96 对同帧上的检测人数及最终判定一致，未注册者待测。[两组现场结果](docs/evidence/m6/e1-field-k90/INDEX.md#12-月-5-日现场结果)
 
 2026-12-05 · K90 普通版“实时 → E1 同帧对照”已可分时段进行本人、未注册者及本人屏幕照片测试；每次在内存中对同一帧运行两种配置。[现场步骤](docs/evidence/m6/e1-field-k90/protocol.md) · [安装与合成验证](docs/evidence/m6/e1-field-k90/INDEX.md)

@@ -60,6 +60,7 @@ class ClassroomMonitorPageTest {
                 }
                 fun awaitText(fragment: String) = awaitLabel(fragment) { fragment in it }
                 awaitText("准入 0 · 忙丢弃 0")
+                awaitText("可用许可 1/1 · 忙丢弃率 等待回调")
                 awaitText("回调至应用 P50 / P95：等待结果（最近 0 帧）")
                 awaitText("漏收绘制报告")
                 if (android.os.Build.VERSION.SDK_INT >= 31) {
@@ -72,8 +73,10 @@ class ClassroomMonitorPageTest {
                     assertTrue(entered.await(10, TimeUnit.SECONDS))
                     page.consume(syntheticImage())
                     awaitText("准入 1 · 忙丢弃 1 · 已应用 0 · 占用 1/1")
+                    awaitText("可用许可 0/1 · 忙丢弃率 50.0%")
                 } finally { release.countDown() }
                 awaitText("占用 0/1")
+                awaitText("可用许可 1/1 · 忙丢弃率 50.0%")
                 scenario.onActivity {
                     val toggle = texts().filterIsInstance<Button>().single { b -> b.text == "收起系统状态" }
                     toggle.performClick()

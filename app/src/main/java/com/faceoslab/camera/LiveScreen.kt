@@ -21,7 +21,7 @@ class LiveScreen:ComponentActivity(){
  private val analysis=Executors.newSingleThreadExecutor{r->Thread(r,"faceos-camera")}
  private val inference=Executors.newSingleThreadExecutor{r->Thread(r,"faceos-inference")}
  private val resetBeforeInference=AtomicBoolean(false)
- private val busy=AtomicBoolean(false);private val ids=AtomicLong();private val alive=AtomicBoolean(true);private val generation=AtomicLong()
+ private val gate=CameraFrameGate();private val ids=AtomicLong();private val alive=AtomicBoolean(true);private val generation=AtomicLong()
  @Volatile private var active=false
  private var cameraUseCase:ImageAnalysis?=null;private var previewUseCase:Preview?=null;private var orientation:android.view.OrientationEventListener?=null
  @Volatile private var ready=false
@@ -30,7 +30,7 @@ class LiveScreen:ComponentActivity(){
  private var modelStarts=0;private var cameraBindings=0
  internal fun diagnostics()=Triple(modelStarts,cameraBindings,status.text.toString())
  internal fun sessionForTest()=session
- internal fun busyForTest()=busy.get()
+ internal fun busyForTest()=gate.available == 0
  internal fun beginScoreTest():Long {captureStart=SystemClock.elapsedRealtime();return scoreCapture.start()}
  internal fun endScoreTest()=scoreCapture.stop()
  internal fun invalidateEpochForTest(){generation.incrementAndGet();clearResults()}
@@ -63,7 +63,7 @@ class LiveScreen:ComponentActivity(){
  private val refreshMonitor=object:Runnable {
   override fun run(){
    val current=monitor?:return
-   monitorText?.text=current.text(busy.get())
+   monitorText?.text=current.text(gate.available)
    main.postDelayed(this,500)
   }
  }
@@ -195,24 +195,28 @@ class LiveScreen:ComponentActivity(){
   val observation=monitor
   val release=FrameRelease{image.close()}
   val accepting=active && alive.get()
-  if(!accepting || !busy.compareAndSet(false,true)){
+  val permit=if(accepting) gate.tryEnter() else null
+  if(permit==null){
    if(accepting)observation?.dropBusy()
    val error=release.attempt();event(id,if(error==null)"DROPPED_BUSY_OR_INACTIVE" else "FAILED_CLOSE_${error.javaClass.simpleName}");return}
-  val measured=observation?.admit(id,callbackNs)
-  if(scoreToken!=null)scoreCapture.begin(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"PENDING",configVersion=captureConfig))
-  try{val rotation=image.imageInfo.rotationDegrees
+  try {
+   val measured=observation?.admit(id,callbackNs)
+   if(scoreToken!=null)scoreCapture.begin(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"PENDING",configVersion=captureConfig))
+   val rotation=image.imageInfo.rotationDegrees
    // Shared viewport crop, rotated upright; source transform uses identical cropped coordinates.
    val source=ImageProxyTransformFactory().apply{isUsingRotationDegrees=true;isUsingCropRect=true}.getOutputTransform(image)
    val crop=image.cropRect
    val rgb=FrameTransformer.rgb(crop.width(),crop.height(),image.planes.map{FrameTransformer.Plane(it.buffer.duplicate(),it.rowStride,it.pixelStride)},rotation,crop.left,crop.top)
    event(id,"CONVERTED");release.attempt()?.let{throw it};event(id,"SUBMITTED")
-   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));busy.set(false);return@execute};measured?.startInference();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
+   measured?.timing?.submitted=SystemClock.elapsedRealtimeNanos()
+   inference.execute{try{if(!alive.get()||!active||epoch!=generation.get()){event(id,"CANCELLED_BEFORE_RUN");if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"CANCELLED_BEFORE_RUN",configVersion=captureConfig));permit.close();return@execute};measured?.startInference();event(id,"RUN_START");beforeInferenceFrame { business?.reset() };M3TestHooks.beforeRun?.invoke();val (faces,policyTime,decision,detectorMs)=evaluateDetectedFrame(rgb,checkNotNull(detector),business,epoch,scoreToken!=null,SystemClock::elapsedRealtime){stage->measured?.stage(stage);event(id,stage)}
     if(scoreToken!=null){val observed=decision?.scores?.copy(frame=id,elapsedMs=policyTime-captureStart) ?: com.faceoslab.identity.ScoreCapture.Sample(id,policyTime-captureStart,epoch,-1,-1,if(faces.size==1)"NO_RESULT" else if(faces.isEmpty())"NO_FACE" else "MULTIPLE_FACES",configVersion=captureConfig)
      main.post{val current=valid(epoch) && (decision==null || business?.isCurrent(decision)!=false)
       scoreCapture.add(scoreToken,if(current)observed else observed.copy(outcome="CANCELLED_STALE_RESULT",pad=null,cosine=null,gap=null,candidates=0,topCandidate=null))
       if(scoreCapture.isFull() && scoreCapture.token()==scoreToken)stopScoreCapture("LIMIT") }}
     event(id,"RUN_END")
-    postOutcome(id,epoch) {
+    measured?.timing?.postedToUi=SystemClock.elapsedRealtimeNanos()
+    postOutcome(id,epoch,permit) {
      val target=preview.outputTransform
      if(target==null){resetBeforeInference.set(true);clearResults();status.text="等待预览坐标变换";event(id,"DROPPED_NO_TRANSFORM")}
      else {
@@ -223,8 +227,23 @@ class LiveScreen:ComponentActivity(){
       if(measured!=null)observation.publish(measured,detectorMs)
      }
     }
-   }catch(e:Exception){business?.reset();if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig));postOutcome(id,epoch){failFrame(id,"RUN",e)}}}
-  }catch(e:Exception){resetBeforeInference.set(true);if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"INPUT_ERROR",configVersion=captureConfig));release.attempt()?.let{if(it!==e)e.addSuppressed(it)};postOutcome(id,epoch){failFrame(id,"CONVERT_OR_SUBMIT",e)}}
+   }catch(e:Exception){
+    try {
+     business?.reset()
+     if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"MODEL_ERROR",configVersion=captureConfig))
+    } finally {
+     postOutcome(id,epoch,permit){failFrame(id,"RUN",e)}
+    }
+   }}
+  }catch(e:Exception){
+   resetBeforeInference.set(true)
+   release.attempt()?.let{if(it!==e)e.addSuppressed(it)}
+   try {
+    if(scoreToken!=null)scoreCapture.add(scoreToken,com.faceoslab.identity.ScoreCapture.Sample(id,(SystemClock.elapsedRealtime()-captureStart).coerceAtLeast(0),epoch,-1,-1,"INPUT_ERROR",configVersion=captureConfig))
+   } finally {
+    postOutcome(id,epoch,permit){failFrame(id,"CONVERT_OR_SUBMIT",e)}
+   }
+  }
  }
  private var businessUiSequence=0L
  internal fun updateBusiness(decision:com.faceoslab.identity.BusinessPipeline.Result?,epoch:Long,pipeline:com.faceoslab.identity.BusinessPipeline?){
@@ -287,10 +306,10 @@ class LiveScreen:ComponentActivity(){
  }
  private fun showResult(id:Long,faces:List<Triple<RectF,FloatArray,Float>>,elapsedMs:Long,detectorMs:Long?=null){overlay.faces=faces;overlay.invalidate();val stage=detectorMs?.let{"；检测阶段 $it ms"}.orEmpty();status.text="检测 ${faces.size} 人$stage；回调至应用 $elapsedMs ms；帧 $id"+(businessText?.let{"\n$it"}?:"");event(id,"APPLIED")}
  internal fun epochForTest()=generation.get()
- internal fun applyForTest(id:Long,epoch:Long){postOutcome(id,epoch){showResult(id,listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f)),1)}}
+ internal fun applyForTest(id:Long,epoch:Long){postOutcome(id,epoch,checkNotNull(gate.tryEnter())){showResult(id,listOf(Triple(RectF(0f,0f,1f,1f),FloatArray(10),.9f)),1)}}
  internal fun bindingPendingForTest()=bindEpoch!=null
  internal fun retryBindingForTest(){bind()}
- // The UI publishes an invalidation before releasing busy. Only the inference worker mutates PAD history.
+ // The UI publishes an invalidation before returning the frame permit. Only the inference worker mutates PAD history.
  internal fun beforeInferenceFrame(reset:()->Unit) {
   if(resetBeforeInference.getAndSet(false))reset()
  }
@@ -300,12 +319,12 @@ class LiveScreen:ComponentActivity(){
   catch(_:Exception){event(0,"ERROR_PRESENTATION_FAILED")}
   finally {event(id,"FAILED_${stage}_${e.javaClass.simpleName}")}
  }
- private fun postOutcome(id:Long,epoch:Long,apply:()->Unit){
+ private fun postOutcome(id:Long,epoch:Long,permit:CameraFrameGate.Permit,apply:()->Unit){
   val accepted=main.post {
    try {if(!valid(epoch))event(id,"CANCELLED_BEFORE_APPLY") else try{M3TestHooks.beforeApply?.invoke();apply()}catch(e:Exception){failFrame(id,"APPLY",e)}}
-   finally {busy.set(false)}
+   finally {permit.close()}
   }
-  if(!accepted){resetBeforeInference.set(true);event(id,"CANCELLED_UI_REJECTED");busy.set(false)}
+  if(!accepted){resetBeforeInference.set(true);permit.close();event(id,"CANCELLED_UI_REJECTED")}
  }
  private fun unbindOwned(){
   cameraUseCase?.clearAnalyzer()

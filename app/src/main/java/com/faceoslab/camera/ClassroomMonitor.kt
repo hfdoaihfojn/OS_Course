@@ -15,10 +15,12 @@ internal class ClassroomMonitor {
     private var last: Frame? = null
     private var appliedAt = 0L
     private var detectedMs = 0L
+    private var handoffs: FrameHandoffTimes.Durations? = null
     private val requestTimes = RecentRequestTimes()
     val windowFrames = WindowFrameCounts()
 
     class Frame(val id: Long, val cameraTid: Int, val callbackNs: Long) {
+        val timing = FrameHandoffTimes(callbackNs)
         val cameraThread = Thread.currentThread().name
         var workerThread = ""
             private set
@@ -32,6 +34,7 @@ internal class ClassroomMonitor {
         private var embedStart = 0L
 
         fun startInference() {
+            timing.workerStarted = SystemClock.elapsedRealtimeNanos()
             inferenceTid = Process.myTid()
             workerThread = Thread.currentThread().name
         }
@@ -54,7 +57,9 @@ internal class ClassroomMonitor {
     @Synchronized fun dropBusy() { droppedBusy++ }
 
     @Synchronized fun publish(frame: Frame, detectorMs: Long) {
-        requestTimes.add(SystemClock.elapsedRealtimeNanos() - frame.callbackNs)
+        val appliedNs = SystemClock.elapsedRealtimeNanos()
+        requestTimes.add(appliedNs - frame.callbackNs)
+        handoffs = frame.timing.finish(appliedNs)
         applied++
         last = frame
         detectedMs = detectorMs
@@ -64,7 +69,7 @@ internal class ClassroomMonitor {
     @Synchronized fun invalidateFrame() { last = null }
 
     /** Called on the UI thread at 2 Hz, only while the panel is visible. */
-    @Synchronized fun text(occupied: Boolean): String {
+    @Synchronized fun text(available: Int): String {
         val now = SystemClock.elapsedRealtime()
         val cpu = Process.getElapsedCpuTime()
         val interval = now - lastSample
@@ -76,7 +81,11 @@ internal class ClassroomMonitor {
         val fps = if (now > started) String.format(Locale.ROOT, "%.1f", applied * 1000.0 / (now - started)) else "—"
         return buildString {
             append("课堂单进程  PID ${Process.myPid()} · UI TID ${Process.myTid()}\n")
-            append("准入 $admitted · 忙丢弃 $droppedBusy · 已应用 $applied · 占用 ${if (occupied) 1 else 0}/1\n")
+            append("准入 $admitted · 忙丢弃 $droppedBusy · 已应用 $applied · 占用 ${1 - available}/1\n")
+            val offered = admitted + droppedBusy
+            val dropRate = if (offered == 0L) "等待回调" else
+                String.format(Locale.ROOT, "%.1f%%", 100.0 * droppedBusy / offered)
+            append("本进程信号量 · 可用许可 $available/1 · 忙丢弃率 $dropRate（应用不排队）\n")
             append("开窗平均 $fps 结果/秒 · 进程 CPU $cpuText · Java 堆 $heapMiB MiB\n")
             val quantiles = requestTimes.percentiles()
             val latency = quantiles?.let { "${millisText(it.first)} / ${millisText(it.second)} ms" } ?: "等待结果"
@@ -93,6 +102,10 @@ internal class ClassroomMonitor {
             else {
                 append("最近应用帧 ${f.id}（${now-appliedAt} ms 前）\n")
                 append("分析 TID ${f.cameraTid} ${f.cameraThread} · 推理 TID ${f.inferenceTid} ${f.workerThread}\n")
+                handoffs?.let {
+                    append("输入准备 ${millisText(it.input)} ms · 等待工作线程 ${millisText(it.waitForWorker)} ms\n")
+                    append("工作线程处理 ${millisText(it.worker)} ms · 回传至界面应用 ${millisText(it.returnToUi)} ms\n")
+                }
                 append("检测 $detectedMs ms · 活体 ${duration(f.padMs)} · 特征 ${duration(f.embedMs)}")
             }
         }
