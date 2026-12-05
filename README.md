@@ -4,6 +4,8 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
+课程总报告初稿已将课堂识别、离线评价和系统对照放在同一份材料中。报告含两张由 K90 原始轨迹取得的 Perfetto 截图。[阅读版 PDF](docs/reports/course-report-draft.pdf) · [可编辑稿及证据链接](docs/reports/course-report-draft.md)
+
 新版普通包的“实验 → K90 实验回放”可离线展开四组历史证据：请求 71 的摄像头时序、单双进程、三种背压策略、SCRFD 图优化。电脑可直接打开同一份页面。[打开实验回放](app/src/main/assets/course/replay.html) · [三模型实际输入图解](docs/reports/course-model-inputs.png) · [来源与复现方法](docs/course-delivery.md#实验回放与模型输入)
 
 电脑构建的课堂版在“前摄 → 系统状态”显示当前帧的任务进度，并按最近 120 个已应用结果汇总检测、活体、特征耗时。预览边缘的人脸检测分数使用带底色的标签。[现场核查口径](docs/course-delivery.md#普通包的课堂功能与下一次装机核查) · [屏幕照片未形成判定的一例](docs/evidence/m6/e1-field-k90/INDEX.md#一例屏幕照片为何没有判成攻击)
