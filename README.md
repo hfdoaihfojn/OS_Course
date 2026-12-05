@@ -4,6 +4,8 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
+2026-12-05 · K90 已完成本人和屏幕照片各 3 次 E1 现场对照。图优化开关两侧在 96 对同帧上的检测人数及最终判定一致，未注册者待测。[两组现场结果](docs/evidence/m6/e1-field-k90/INDEX.md#12-月-5-日现场结果)
+
 2026-12-05 · K90 普通版“实时 → E1 同帧对照”已可分时段进行本人、未注册者及本人屏幕照片测试；每次在内存中对同一帧运行两种配置。[现场步骤](docs/evidence/m6/e1-field-k90/protocol.md) · [安装与合成验证](docs/evidence/m6/e1-field-k90/INDEX.md)
 
 2026-12-05 · K90 普通包“系统 → 打开前摄与课堂系统状态”可查看课堂单进程的分析／推理线程、忙丢帧、CPU 与同帧阶段耗时；已有识别页也可随时展开。详见[操作及指标口径](docs/evidence/m4/classroom-monitor-k90-20261205/INDEX.md)。
