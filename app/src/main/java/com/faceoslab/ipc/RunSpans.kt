@@ -8,12 +8,19 @@ import org.json.JSONObject
 internal class RunSpans(private val key:String) {
     val data=JSONObject()
     fun <T> timed(name:String, work:()->T):T {
+        var start = 0L
+        var end: Long? = null
         Trace.beginSection("M6/$key/$name")
-        val start=SystemClock.elapsedRealtimeNanos()
-        try { return work() } finally {
-            val end=SystemClock.elapsedRealtimeNanos()
+        try {
+            start = SystemClock.elapsedRealtimeNanos()
+            try {
+                return work()
+            } finally {
+                end = SystemClock.elapsedRealtimeNanos()
+            }
+        } finally {
             Trace.endSection()
-            record(name,start,end)
+            end?.let { record(name, start, it) }
         }
     }
     fun record(name:String,start:Long,end:Long) {
