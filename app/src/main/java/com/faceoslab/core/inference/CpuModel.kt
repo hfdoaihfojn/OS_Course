@@ -18,6 +18,7 @@ class CpuModel(
     private val shape: LongArray,
     private val outputNames: List<String>,
     intraOpThreads: Int = 1,
+    graphOptimization: OrtSession.SessionOptions.OptLevel? = null,
 ) : Closeable {
     data class Output(val shape: LongArray, val values: FloatArray)
     private val environment = OrtEnvironment.getEnvironment()
@@ -29,6 +30,7 @@ class CpuModel(
         session = OrtSession.SessionOptions().use { options ->
             options.setIntraOpNumThreads(intraOpThreads)
             options.setInterOpNumThreads(1)
+            if (graphOptimization != null) options.setOptimizationLevel(graphOptimization)
             environment.createSession(file.absolutePath, options)
         }
         try {

@@ -5,6 +5,8 @@ import android.os.Debug
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import ai.onnxruntime.OrtSession.SessionOptions.OptLevel
+import com.faceoslab.camera.ScrfdPostprocessor
 import com.faceoslab.core.inference.CpuModel
 import com.faceoslab.core.inference.ModelPreprocessing
 import org.json.JSONArray
@@ -22,7 +24,13 @@ import kotlin.math.max
 class FixedInputModelTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val assets = instrumentation.context.assets
-    private val root = File(instrumentation.targetContext.filesDir, "m2-results").apply { mkdirs() }
+    private val e1Level = InstrumentationRegistry.getArguments().getString("e1_graph")?.let {
+        require(instrumentation.targetContext.packageName == "com.faceoslab.diagnostic")
+        require(it in setOf("NO_OPT", "ALL_OPT"))
+        OptLevel.valueOf(it)
+    }
+    private val root = File(instrumentation.targetContext.filesDir,
+        e1Level?.let { "e1-preflight-${it.name}" } ?: "m2-results").apply { mkdirs() }
     private fun floats(bytes: ByteArray): FloatArray {
         require(bytes.size % 4 == 0)
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
@@ -55,12 +63,16 @@ class FixedInputModelTest {
     @Test fun fixedInputCorrectnessAndLifecycle() {
         val intra=InstrumentationRegistry.getArguments().getString("e4_intra","1").toInt()
         require(intra==1 || instrumentation.targetContext.packageName=="com.faceoslab.diagnostic")
+        if (e1Level != null) {
+            require(intra == 1 && ai.onnxruntime.OrtEnvironment.getEnvironment().version == "1.20.0")
+        }
         val suite = JSONObject(read("suite.json").toString(Charsets.UTF_8))
         val models = suite.getJSONArray("models"); val cases = suite.getJSONArray("cases")
         val report = JSONObject().put("intra",intra).put("device", Build.MODEL).put("api", Build.VERSION.SDK_INT)
             .put("abis", JSONArray(Build.SUPPORTED_ABIS.toList())).put("ort", ai.onnxruntime.OrtEnvironment.getEnvironment().version)
             .put("started_wall_ms", System.currentTimeMillis()).put("synthetic_only", true)
         val modelReports = JSONArray(); report.put("models", modelReports)
+        e1Level?.let { report.put("e1_scrfd_graph", it.name) }
         var allPass = true
         try {
             for (mi in 0 until models.length()) {
@@ -73,7 +85,8 @@ class FixedInputModelTest {
                     path.writeBytes(read("$id.onnx"))
                     val inputName = spec.getString("input_name"); val shape = spec.getJSONArray("input_shape").longs()
                     val names = spec.getJSONArray("output_names").strings()
-                    fun open() = CpuModel(path, spec.getString("onnx_sha256"), inputName, shape, names,intra)
+                    val graph = e1Level.takeIf { id == "scrfd_500m_kps" }
+                    fun open() = CpuModel(path, spec.getString("onnx_sha256"), inputName, shape, names, intra, graph)
                     val selected = (0 until cases.length()).map { cases.getJSONObject(it) }.filter { it.getString("model") == id }
                     val first = floats(read(selected.first().getString("input_file")))
                     mem.put(memory("before_load"))
@@ -106,6 +119,20 @@ class FixedInputModelTest {
                                 cmp.put("name", name).put("shape", JSONArray(actual.shape.toList())).put("file", outputFile)
                                 outputs.put(cmp); check(cmp.getBoolean("pass")) { "Output tolerance failed: $name" }
                             }
+                            if (graph != null) {
+                                val decoded = ScrfdPostprocessor.decode(result, names,
+                                    case.optInt("width", 640), case.optInt("height", 640))
+                                item.put("decoded_faces", decoded.size)
+                                check(decoded.isEmpty()) { "M2 SCRFD fixture should decode to zero faces" }
+                            }
+                        }
+                        if (graph != null) {
+                            val bytes = assets.open("m5c/pattern.rgb").use { it.readBytes() }
+                            val rgb = ModelPreprocessing.Rgb(320, 240, bytes)
+                            val raw = model.run(ModelPreprocessing.prepare(id, rgb))
+                            val face = ScrfdPostprocessor.decode(raw, names, rgb.width, rgb.height).single()
+                            record.put("positive_fixture", JSONObject().put("score", face.score.toDouble())
+                                .put("box", JSONArray(face.box.toList())).put("points", JSONArray(face.points.toList())))
                         }
                         val expected = model.run(first)
                         repeat(10) { val repeated = model.run(first); names.forEach { name ->
@@ -119,10 +146,10 @@ class FixedInputModelTest {
                     }
                     mem.put(memory("after_close"))
                     // Constructor must close a created session when its metadata contract is wrong.
-                    assertThrows(IllegalArgumentException::class.java) { CpuModel(path, spec.getString("onnx_sha256"), "invalid-input-name", shape, names) }
+                    assertThrows(IllegalArgumentException::class.java) { CpuModel(path, spec.getString("onnx_sha256"), "invalid-input-name", shape, names, intra, graph) }
                     record.put("invalid_contract_pass", true)
                     val corrupt = File(instrumentation.targetContext.cacheDir, "corrupt.onnx"); corrupt.writeBytes(byteArrayOf(0,1,2,3))
-                    assertThrows(ai.onnxruntime.OrtException::class.java) { CpuModel(corrupt, CpuModel.sha256(corrupt), inputName, shape, names) }
+                    assertThrows(ai.onnxruntime.OrtException::class.java) { CpuModel(corrupt, CpuModel.sha256(corrupt), inputName, shape, names, intra, graph) }
                     record.put("corrupt_model_pass", true)
                     repeat(8) { index ->
                         val model = open(); model.run(first); model.close(); model.close()
