@@ -99,6 +99,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         fixture:com.faceoslab.core.inference.ModelPreprocessing.Rgb? = null,
         proxyObserver:((Map<String,Any>)->Unit)? = null,
         syntheticOnly:Boolean=false,
+        directCamera:Boolean=false,
         benchmarkMode:String?=null,
         exactPreflight:Boolean=false,
         expectedRotation:Int?=null,
@@ -133,6 +134,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         }
         epoch.incrementAndGet()
         pool=gateway
+        gateway.directCamera=directCamera
         gateway.measured=measured
         if(measured){
             uiSink=observe

@@ -29,10 +29,7 @@ class PoolService:Service() {
  private var ready=false
  private var destroyed=false
  internal var executeOverride:((Runnable)->Unit)?=null
- private fun sampleResources(stage:String) {
-  // Synthetic verification only. Sampling cost is included in this run, not a speed benchmark.
-  android.util.Log.i("FaceOSRgb","session=$session stage=$stage pid=${Process.myPid()} pss_kib=${Debug.getPss()} native_bytes=${Debug.getNativeHeapAllocatedSize()} fds=${java.io.File("/proc/self/fd").list()?.size} threads=${java.io.File("/proc/self/task").list()?.size}")
- }
+ private fun sampleResources(stage:String)=sampleModelResources(session,stage)
  private fun allowed()=Binder.getCallingUid()==Process.myUid()
  private fun emit(id:Long,slot:Int,gen:Long,state:String,sent:Long=0,digest:String="") {
   val ns=SystemClock.elapsedRealtimeNanos();val pid=Process.myPid();val tid=Process.myTid()
@@ -83,7 +80,9 @@ class PoolService:Service() {
      try{
       synchronized(lock){emit(id,slot,g,"RUN_START",sent)}
       if(delay>0)Thread.sleep(delay.toLong())
+      val readStart=SystemClock.elapsedRealtimeNanos()
       val data=ByteArray(len);entry.map.duplicate().apply{position(0);limit(len);get(data)}
+      val readEnd=SystemClock.elapsedRealtimeNanos()
       digest=if(rgb){
        val consumer=engine ?: RgbProbeEngine(this@PoolService).also{engine=it;sampleResources("models_loaded")}
        val image=com.faceoslab.core.inference.ModelPreprocessing.Rgb(w,h,data)
@@ -93,7 +92,7 @@ class PoolService:Service() {
         camera -> consumer.runDetected(image,spans).status
         else -> consumer.run(image).signature()
        }
-       if(spans!=null)synchronized(lock){emit(id,slot,g,"STAGES",sent,spans.data.toString())}
+       if(spans!=null)synchronized(lock){spans.record("shared_read",readStart,readEnd);emit(id,slot,g,"STAGES",sent,spans.data.toString())}
        sampleResources("run_finished")
        summary
       }else MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it)}
@@ -115,3 +114,8 @@ class PoolService:Service() {
  override fun onUnbind(intent:Intent):Boolean{synchronized(lock){slots.toMap().forEach{(id,s)->s.closing=true;if(!s.busy)dispose(id,s)}};return false}
  override fun onDestroy(){synchronized(lock){destroyed=true;slots.toMap().forEach{(id,s)->s.closing=true;if(!s.busy)dispose(id,s)}};worker.shutdown();super.onDestroy()}
 }
+
+internal fun sampleModelResources(session:String?,stage:String) {
+  // Synthetic verification only. Sampling cost is included in this run, not a speed benchmark.
+  android.util.Log.i("FaceOSRgb","session=$session stage=$stage pid=${Process.myPid()} pss_kib=${Debug.getPss()} native_bytes=${Debug.getNativeHeapAllocatedSize()} fds=${java.io.File("/proc/self/fd").list()?.size} threads=${java.io.File("/proc/self/task").list()?.size}")
+ }

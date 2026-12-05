@@ -23,6 +23,8 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   internal fun camera(context:Context,observer:(Map<String,Any>)->Unit)=PoolGateway(context,1,2,true,true,observer)
  }
  private var referenceOnly=false
+ internal var directCamera=false
+ private var directEngine:RgbProbeEngine?=null
  internal var measured=false
  private val slotBytes=if(rgb) RgbSlot.CAPACITY else 65536
  private class Local(val memory:SharedMemory,var map:ByteBuffer?,var registered:Boolean=false,var closing:Boolean=false,var releaseConfirmed:Boolean=false)
@@ -55,7 +57,49 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  }
  private fun wake(){
   if(!pendingWake.compareAndSet(false,true))return
-  try{executor.execute{pendingWake.set(false);pump()}}catch(_:RejectedExecutionException){pendingWake.set(false)}
+  try{executor.execute{pendingWake.set(false);if(directCamera)pumpDirect() else pump()}}catch(_:RejectedExecutionException){pendingWake.set(false)}
+ }
+ // Diagnostic direct arm. Only this serial executor owns the model sessions.
+ private fun pumpDirect() {
+  val work=synchronized(lock) {
+   if(closing) {
+    directEngine?.close()
+    directEngine=null
+    shutdownWorkers()
+    record(mapOf("state" to "UNBOUND"))
+    return
+   }
+   ledger.take()?.also { w ->
+    scheduled[w.id]=timer.schedule({ synchronized(lock) {
+     ledger.terminal(w.id,w.slot,w.generation,"TIMEOUT")
+    } },timeoutMs,TimeUnit.MILLISECONDS)
+   }
+  } ?: return
+  val tag=mapOf("request" to work.id,"slot" to work.slot,"generation" to work.generation)
+  try {
+   record(tag+("state" to "LOCAL_RUN_START"))
+   val engine=directEngine ?: RgbProbeEngine(context).also { directEngine=it;sampleModelResources(session,"models_loaded") }
+   val image=com.faceoslab.core.inference.ModelPreprocessing.Rgb(work.width,work.height,work.data)
+   val spans=RunSpans("$session/${work.id}/${work.generation}")
+   val summary=if(referenceOnly)engine.syntheticCameraSignature(image,spans) else engine.runDetected(image,spans).status
+   record(tag+mapOf("state" to "LOCAL_STAGES","digest" to spans.data.toString()))
+   sampleModelResources(session,"run_finished")
+   record(tag+mapOf("state" to "LOCAL_RESULT","summary" to summary))
+   synchronized(lock) {
+    if(ledger.terminal(work.id,work.slot,work.generation,"RESULT")) {
+     val frame=checkNotNull(work.frame)
+     record(tag+mapOf("state" to "CAMERA_RESULT","summary" to summary,"frame" to frame.id,
+      "epoch" to frame.epoch,"camera_session" to frame.cameraSession,"sensor_ns" to frame.sensorNs))
+    }
+   }
+  } catch(e:Exception) { ledger.terminal(work.id,work.slot,work.generation,"FAILED_RUN") }
+  finally {
+   synchronized(lock) {
+    scheduled.remove(work.id)?.cancel(false)
+    ledger.released(work.id,work.slot,work.generation)
+   }
+   wake()
+  }
  }
  private fun pump(){synchronized(lock){
   if(!valid || !ready || closing)return
@@ -75,9 +119,10 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   while(true){
    val work=ledger.take()?:break
    try{
+    val writeStart=SystemClock.elapsedRealtimeNanos()
     slots.getValue(work.slot).map!!.duplicate().apply{position(0);put(work.data)}
     val sent=SystemClock.elapsedRealtimeNanos()
-    record(mapOf("state" to "SENT","request" to work.id,"slot" to work.slot,"generation" to work.generation,"sent_ns" to sent,"length" to work.data.size))
+    record(mapOf("state" to "SENT","request" to work.id,"slot" to work.slot,"generation" to work.generation,"sent_ns" to sent,"write_start_ns" to writeStart,"length" to work.data.size))
     // Install before the call: local test endpoints may callback synchronously.
     scheduled[work.id]=timer.schedule({synchronized(lock){scheduled.remove(work.id);ledger.terminal(work.id,work.slot,work.generation,"TIMEOUT")}},timeoutMs,TimeUnit.MILLISECONDS)
     remote!!.readSlot(session,work.id,work.slot,work.generation,if(rgb) "RGB888" else "BYTES",work.width,work.height,work.data.size,delayMs,sent)
@@ -130,7 +175,18 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
    }
    val local=slots[slot]?:return
    if(g!=1L)return
-   record(mapOf("state" to "REMOTE_$name","request" to id,"slot" to slot,"generation" to g,"remote_ns" to time,"remote_pid" to pid,"remote_tid" to tid,"sent_ns" to sent,"digest" to (digest?:""),"mappings" to maps))
+   var stageDigest=digest?:""
+   var timing=emptyMap<String,Any>()
+   if(name=="STAGES"){
+    val phases=org.json.JSONObject(stageDigest)
+    val read=phases.optJSONArray("shared_read")
+    if(read!=null){
+     timing=mapOf("read_start_ns" to read.getLong(0),"read_end_ns" to read.getLong(1))
+     phases.remove("shared_read")
+     stageDigest=phases.toString()
+    }
+   }
+   record(timing+mapOf("state" to "REMOTE_$name","request" to id,"slot" to slot,"generation" to g,"remote_ns" to time,"remote_pid" to pid,"remote_tid" to tid,"sent_ns" to sent,"digest" to stageDigest,"mappings" to maps))
    when(name){
     "REGISTERED"->{if(local.registered || local.releaseConfirmed)return;local.registered=true;if(closing)advanceClose()else wake()}
     "REGISTER_REJECTED_RELEASED"->{if(id!=0L || local.registered || local.releaseConfirmed || maps!=0)return;local.releaseConfirmed=true;cleanup(slot);close()}
@@ -156,6 +212,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
   }}
  }
  fun bind(){synchronized(lock){
+  if(directCamera){valid=true;ready=true;return}
   check(connection==null && !closing && !unbound);valid=true
   val c=object:ServiceConnection{
    override fun onServiceConnected(n:ComponentName,b:IBinder){synchronized(lock){if(!valid || closing)return;remote=ISlotControl.Stub.asInterface(b);try{remote!!.hello(if(measured && referenceOnly) 9 else if(measured && camera) 8 else if(referenceOnly) RgbSlot.CAMERA_REFERENCE_VERSION else if(camera) RgbSlot.CAMERA_VERSION else if(!rgb) PoolService.VERSION else if(k==2) RgbSlot.TWO_SLOT_VERSION else RgbSlot.VERSION,session,callback)}catch(_:Exception){failConnection("HELLO_FAILED")}}}
@@ -189,7 +246,7 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  fun cancel(id:Long){ledger.cancel(id)}
  fun close(){synchronized(lock){
   if(!closing){closing=true;ledger.close()}
-  advanceClose()
+  if(directCamera)wake() else advanceClose()
  }}
  internal fun pendingTimeouts():Int=synchronized(lock){scheduled.size}
  internal fun queuedTimeouts():Int=timer.queue.size
@@ -197,5 +254,5 @@ class PoolGateway private constructor(context:Context,val k:Int,val queueCapacit
  internal fun localDescriptors():Int=synchronized(lock){slots.size}
  fun snapshot()=ledger.snapshot()
  fun localMappings():Int=synchronized(lock){slots.values.count{it.map!=null}}
- fun isReady():Boolean=synchronized(lock){valid && !closing && slots.size==k && slots.values.all{it.registered}}
+ fun isReady():Boolean=synchronized(lock){valid && !closing && (directCamera || slots.size==k && slots.values.all{it.registered})}
 }

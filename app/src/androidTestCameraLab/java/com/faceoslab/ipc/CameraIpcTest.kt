@@ -271,6 +271,7 @@ class CameraIpcTest {
         val mode=checkNotNull(args.getString("mode"))
         val source=checkNotNull(args.getString("source"))
         require(mode in setOf("regular","monitor","trace") && source in setOf("wall","combined"))
+        val direct=args.getString("execution","remote")=="local"
         val expectedRotation=checkNotNull(args.getString("rotation")).toInt()
         require(expectedRotation in setOf(0,90,180,270))
         val image=if(source=="combined")fixture() else null
@@ -289,19 +290,19 @@ class CameraIpcTest {
                     journal.add("proxy",proxy)
                     if(proxy["close"]!="ok" || proxy["outcome"] !in setOf("OFFERED","CLOSED","SKIPPED"))
                         error.compareAndSet(null,"proxy "+proxy["frame"]+": "+proxy["outcome"])
-                },benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
+                },directCamera=direct,benchmarkMode=mode,exactPreflight=true,expectedRotation=expectedRotation){row ->
                     val state=row["state"]
                     if(state=="MONITOR_SAMPLE"){
                         val mem=android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
                         val thermal=power.currentThermalStatus
                         journal.add("sample",row+mapOf("available" to mem.availMem,"low" to mem.lowMemory,"thermal" to thermal))
-                        val pss=(row["service_proc"] as? Map<*,*>)?.get("pss_kib") as? Long
+                        val pss=(row[if(direct)"main_proc" else "service_proc"] as? Map<*,*>)?.get("pss_kib") as? Long
                         if(pss!=null && pss>365762)over.incrementAndGet() else over.set(0)
                         if(mem.lowMemory || thermal>=3 || over.get()>=2)error.compareAndSet(null,"resource stop")
                     }else{
                         journal.add("ledger",row)
                         if(state=="UI_APPLIED")first.compareAndSet(0,row["ns"] as Long)
-                        if(state=="CAMERA_RESULT" || state=="REMOTE_RESULT"){
+                        if(state=="CAMERA_RESULT" || state=="REMOTE_RESULT" || state=="LOCAL_RESULT"){
                             val value=row[if(state=="REMOTE_RESULT") "digest" else "summary"].toString()
                             val matches=if(ref==null)value=="NO_FACE" else runCatching{
                                 val got=JSONObject(value)
