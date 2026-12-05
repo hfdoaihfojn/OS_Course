@@ -16,8 +16,8 @@ def start_trace(cmd,d):
     token="faceos-e4-"+uuid.uuid4().hex
     cfg="/data/misc/perfetto-configs/"+token+".pbtxt"
     path="/data/misc/perfetto-traces/"+token+".pftrace"
-    cmd(["push",Path(__file__).with_name("request.pbtxt"),cfg])
-    cmd(["shell","perfetto","--background-wait","--txt","-c",cfg,"-o",path],save=d/"perfetto-start.txt")
+    cmd("push",Path(__file__).with_name("request.pbtxt"),cfg)
+    cmd("shell","perfetto","--background-wait","--txt","-c",cfg,"-o",path,save=d/"perfetto-start.txt")
     return cfg,path,time.monotonic()
 
 
@@ -26,9 +26,9 @@ def save_trace(cmd,d,ticket):
     time.sleep(max(0,21-(time.monotonic()-began)))
     raw=ROOT/".local/m6-e6-raw"/Path(path).name
     raw.parent.mkdir(parents=True,exist_ok=True)
-    cmd(["exec-out","cat",path],save=raw)
+    cmd("exec-out","cat",path,save=raw)
     write(d/"trace-source.json",dict(file=raw.name,sha=sha(raw.read_bytes())))
-    cmd(["shell","rm","-f",path,cfg])
+    cmd("shell","rm","-f",path,cfg)
 
 
 def metrics(d):
@@ -63,4 +63,6 @@ def metrics(d):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("adb");p.add_argument("--wall-ready",action="store_true",required=True)
-    run(p.parse_args().adb,out=BATCH,order=ORDER,summarize=metrics,e4=True)
+    p.add_argument("--resume-first-export",action="store_true")
+    args=p.parse_args()
+    run(args.adb,out=BATCH,order=ORDER,summarize=metrics,e4=True,resume_export=args.resume_first_export)
