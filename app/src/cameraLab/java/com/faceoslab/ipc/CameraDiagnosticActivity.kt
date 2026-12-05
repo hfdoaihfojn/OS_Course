@@ -87,6 +87,7 @@ class CameraDiagnosticActivity : ComponentActivity() {
         val bytes=assets.open("m6/pattern.rgb").use { it.readBytes() }
         startDiagnostic(com.faceoslab.core.inference.ModelPreprocessing.Rgb(320,240,bytes),syntheticOnly=true,observe=observe)
     }
+    internal fun diagnosticPreview()=preview
     internal fun monitorText()=monitorView.text.toString()
     internal fun activeGateway() = pool
     internal fun diagnosticText() = status.text.toString()

@@ -202,6 +202,69 @@ class CameraIpcTest {
         }} finally {save()}
     }
 
+    /** Isolated feasibility probe. Set the real analysis target before binding; observe every frame. */
+    @Test fun fixedRotationTimeline() {
+        val args=InstrumentationRegistry.getArguments()
+        require(args.getString("wallReady")=="yes")
+        val count=checkNotNull(args.getString("bindings")).toInt()
+        require(count in 1..2)
+        val dir=File(ctx.filesDir,"rotation-"+java.util.UUID.randomUUID())
+        check(dir.mkdir())
+        val rows=java.util.concurrent.ConcurrentLinkedQueue<Map<String,Any>>()
+        val executor=java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {activity().use { page ->
+            val provider=androidx.camera.lifecycle.ProcessCameraProvider.getInstance(ctx).get(8,java.util.concurrent.TimeUnit.SECONDS)
+            repeat(count){ index ->
+                val frames=java.util.concurrent.atomic.AtomicInteger()
+                val closed=java.util.concurrent.atomic.AtomicInteger()
+                val bad=java.util.concurrent.atomic.AtomicBoolean()
+                lateinit var analysis:androidx.camera.core.ImageAnalysis
+                lateinit var view:androidx.camera.core.Preview
+                val session=java.util.UUID.randomUUID().toString()
+                try {
+                    page.onActivity { activity ->
+                        val front=androidx.camera.core.CameraSelector.DEFAULT_FRONT_CAMERA
+                        val info=front.filter(provider.availableCameraInfos).first()
+                        val target=(0..3).single{info.getSensorRotationDegrees(it)==0}
+                        val selector=androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                            .setResolutionFilter{sizes,_->sizes.filter{it.width==640 && it.height==480}}.build()
+                        analysis=androidx.camera.core.ImageAnalysis.Builder().setTargetRotation(target)
+                            .setResolutionSelector(selector)
+                            .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                        view=androidx.camera.core.Preview.Builder().setTargetRotation(activity.windowManager.defaultDisplay.rotation).build()
+                        view.setSurfaceProvider(activity.diagnosticPreview().surfaceProvider)
+                        rows.add(mapOf("kind" to "before_bind","bind" to index,"session" to session,
+                            "pid" to Process.myPid(),"ns" to SystemClock.elapsedRealtimeNanos(),"target" to analysis.targetRotation,
+                            "sensor_at_0" to info.getSensorRotationDegrees(0),"expected" to info.getSensorRotationDegrees(target)))
+                        analysis.setAnalyzer(executor){image ->
+                            try {
+                                val n=frames.incrementAndGet()
+                                val ok=image.width==640 && image.height==480 && image.imageInfo.rotationDegrees==0 &&
+                                    image.cropRect==android.graphics.Rect(0,0,640,480) && image.format==android.graphics.ImageFormat.YUV_420_888
+                                rows.add(mapOf("kind" to "frame","bind" to index,"session" to session,"n" to n,
+                                    "ns" to SystemClock.elapsedRealtimeNanos(),"rotation" to image.imageInfo.rotationDegrees,
+                                    "width" to image.width,"height" to image.height,"full_crop_yuv" to ok))
+                                if(!ok)bad.set(true)
+                            } finally {image.close();closed.incrementAndGet()}
+                        }
+                        val bound=provider.bindToLifecycle(activity,front,view,analysis)
+                        check(bound.cameraInfo.getSensorRotationDegrees(analysis.targetRotation)==0)
+                    }
+                    waitFor("40 frames or first mismatch"){closed.get()>=40 || bad.get()}
+                } finally {
+                    page.onActivity{analysis.clearAnalyzer();provider.unbind(analysis,view)}
+                    executor.submit{}.get(3,java.util.concurrent.TimeUnit.SECONDS)
+                    rows.add(mapOf("kind" to "closed","bind" to index,"session" to session,"frames" to frames.get(),"closed" to closed.get()))
+                }
+                assertFalse("frame contract mismatch",bad.get())
+                assertTrue(closed.get()>=40 && closed.get()==frames.get())
+            }
+        }} finally {
+            executor.shutdown()
+            File(dir,"timeline.json").writeText(org.json.JSONArray(rows.map{JSONObject(it)}).toString())
+        }
+    }
+
     @Test fun formalCameraWindow() {
         val args=InstrumentationRegistry.getArguments()
         require(args.getString("wallReady")=="yes")

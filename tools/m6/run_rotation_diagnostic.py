@@ -6,6 +6,9 @@ import subprocess
 import sys
 import time
 
+method=sys.argv[3] if len(sys.argv)>3 else "coldRotationTimeline"
+if method not in ("coldRotationTimeline","fixedRotationTimeline"):
+    raise ValueError("metadata test only")
 adb=sys.argv[1]
 dst=Path(sys.argv[2])
 dst.mkdir(exist_ok=False)
@@ -33,7 +36,7 @@ for f,app in [(Path("app/build/outputs/apk/cameraLab/app-cameraLab.apk"),pkg),(P
 (dst/"bindings.json").write_text(json.dumps(bindings,indent=2))
 for number,n in enumerate((2,1),1):
     before=dirs()
-    log=cmd("shell","am","instrument","-w","-e","class","com.faceoslab.ipc.CameraIpcTest#coldRotationTimeline","-e","wallReady","yes","-e","bindings",str(n),pkg+".test/androidx.test.runner.AndroidJUnitRunner")
+    log=cmd("shell","am","instrument","-w","-e","class","com.faceoslab.ipc.CameraIpcTest#"+method,"-e","wallReady","yes","-e","bindings",str(n),pkg+".test/androidx.test.runner.AndroidJUnitRunner")
     (dst/f"instrument-{number}.txt").write_bytes(log)
     for name in sorted(dirs()-before):
         (dst/f"timeline-{number}-{name}.json").write_bytes(cmd("exec-out","run-as",pkg,"cat","files/"+name+"/timeline.json"))
