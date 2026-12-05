@@ -1,6 +1,8 @@
 package com.faceoslab.ipc
 
 internal object RgbSlot {
+ const val RECOVERY_VERSION=10
+ const val EXIT_AT_RUN="M5D_EXIT_AT_RUN"
  const val CAMERA_REFERENCE_VERSION=7
  const val CAMERA_VERSION=6
  const val VERSION=4

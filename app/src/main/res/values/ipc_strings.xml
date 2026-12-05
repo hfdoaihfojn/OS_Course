@@ -6,4 +6,6 @@
     <string name="ipc_fail">注入测试失败</string>
     <string name="ipc_unbind">解绑</string>
     <string name="ipc_back">返回</string>
+    <string name="ipc_model_recovery">推理服务退出与重连</string>
+    <string name="ipc_model_recovery_scope">K90 固定合成输入 · 独立 AI 进程 · 三模型输出核对</string>
 </resources>

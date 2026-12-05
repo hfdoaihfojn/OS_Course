@@ -208,6 +208,12 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                     }
                 }
                 3 -> {
+                    if (activity.packageName == "com.faceoslab" && android.os.Build.VERSION.SDK_INT >= 28 &&
+                        activity.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                        item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.ipc.RecoveryActivity::class.java)) }) {
+                            Text(activity.getString(R.string.ipc_model_recovery))
+                        } }
+                    }
                     item { Button(onClick = { activity.startActivity(Intent(activity, com.faceoslab.ipc.IpcTestActivity::class.java)) }) { Text("M5a 双进程通信测试") } }
                     item { InfoCard("确定性协议测试", "仅验证AIDL小请求；不运行人脸模型，不代表性能或准确率验收。") }
                 }

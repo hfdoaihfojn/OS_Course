@@ -25,6 +25,7 @@ class PoolService:Service() {
  private var measured=false
  private var camera=false
  private var rgb=false
+ private var recovery=false
  private var engine:RgbProbeEngine?=null
  private var ready=false
  private var destroyed=false
@@ -60,7 +61,10 @@ class PoolService:Service() {
  private val control=object:ISlotControl.Stub(){
   override fun hello(version:Int,s:String?,cb:ISlotCallback?) {
    if(!allowed() || s==null || s.length!=36 || cb==null)return
-   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb;measured=version in 8..9 && packageName=="com.faceoslab.diagnostic";referenceOnly=(version==RgbSlot.CAMERA_REFERENCE_VERSION || measured && version==9) && packageName=="com.faceoslab.diagnostic";camera=measured || referenceOnly || (version==RgbSlot.CAMERA_VERSION && packageName=="com.faceoslab.diagnostic");slotLimit=if(version==RgbSlot.VERSION || camera) 1 else 2;rgb=(camera || version==RgbSlot.VERSION || version==RgbSlot.TWO_SLOT_VERSION) && (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
+   synchronized(lock){if(session!=null || destroyed)return;session=s;callback=cb
+    val debug=applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE!=0
+    recovery=version==RgbSlot.RECOVERY_VERSION && debug && packageName=="com.faceoslab"
+    measured=version in 8..9 && packageName=="com.faceoslab.diagnostic";referenceOnly=(version==RgbSlot.CAMERA_REFERENCE_VERSION || measured && version==9) && packageName=="com.faceoslab.diagnostic";camera=measured || referenceOnly || (version==RgbSlot.CAMERA_VERSION && packageName=="com.faceoslab.diagnostic");slotLimit=if(recovery || version==RgbSlot.VERSION || camera) 1 else 2;rgb=(recovery || camera || version==RgbSlot.VERSION || version==RgbSlot.TWO_SLOT_VERSION) && debug;if(rgb){worker.corePoolSize=1;worker.maximumPoolSize=1};ready=version==VERSION || rgb;emit(0,0,0,if(ready)"READY" else "VERSION_MISMATCH")}
   }
   override fun registerSlot(s:String?,slot:Int,g:Long,m:SharedMemory?,cap:Int) {
    synchronized(lock){
@@ -82,7 +86,8 @@ class PoolService:Service() {
     if(entry==null || entry.generation!=g){emit(id,slot,g,"STALE_SLOT",sent);return}
     if(entry.busy || entry.closing || id<=entry.request){emit(id,slot,g,"NOT_ACCEPTED",sent);return}
     entry.request=id
-    val validInput=if(rgb) format=="RGB888" && RgbSlot.valid(w,h,len) else format!=null && SlotContract.valid(format,w,h,len,entry.memory.size)
+    val exitAtRun=recovery && format==RgbSlot.EXIT_AT_RUN
+    val validInput=if(rgb) (format=="RGB888" || exitAtRun) && RgbSlot.valid(w,h,len) else format!=null && SlotContract.valid(format,w,h,len,entry.memory.size)
     if(id<=0 || delay !in 0..500 || !validInput){
      emit(id,slot,g,"REJECTED",sent);emit(id,slot,g,"RELEASED",sent);return
     }
@@ -91,12 +96,21 @@ class PoolService:Service() {
      var result="RESULT";var digest=""
      try{
       synchronized(lock){emit(id,slot,g,"RUN_START",sent)}
+      if(exitAtRun){
+       check(android.os.Build.VERSION.SDK_INT>=28 && android.app.Application.getProcessName()==packageName+":ai")
+       result="FAILED_RUN"
+       Process.killProcess(Process.myPid())
+       return@Runnable
+      }
       if(delay>0)Thread.sleep(delay.toLong())
       val readStart=SystemClock.elapsedRealtimeNanos()
       val data=ByteArray(len);entry.map.duplicate().apply{position(0);limit(len);get(data)}
       val readEnd=SystemClock.elapsedRealtimeNanos()
       digest=if(rgb){
-       val consumer=engine ?: RgbProbeEngine(this@PoolService,preflightIntra ?: 1).also{engine=it;sampleResources("models_loaded")}
+       val consumer=engine ?: RgbProbeEngine(this@PoolService,preflightIntra ?: 1).also{
+        engine=it;sampleResources("models_loaded")
+        if(recovery)synchronized(lock){emit(id,slot,g,"MODELS_LOADED",sent)}
+       }
        val image=com.faceoslab.core.inference.ModelPreprocessing.Rgb(w,h,data)
        val spans=if(measured) RunSpans("$s/$id/$g") else null
        val summary=when {
