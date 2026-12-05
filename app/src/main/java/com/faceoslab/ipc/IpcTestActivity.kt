@@ -11,6 +11,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.faceoslab.R
+import com.faceoslab.ui.TelemetryCard
 import com.faceoslab.ui.ClassroomStyle
 import java.util.Locale
 
@@ -24,26 +25,28 @@ class IpcTestActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val margin = (16 * resources.displayMetrics.density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left + margin, bars.top + margin, bars.right + margin, bars.bottom + margin)
-            insets
-        }
-        fun row() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ClassroomStyle.dp(this@IpcTestActivity, 8) }
-        val summary = ClassroomStyle.label(TextView(this), 16f, true).apply {
-            setPadding(margin, margin, margin, margin)
-            background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_feature), 16)
-            setTextColor(context.getColor(R.color.classroom_on_feature))
-        }
-        val log = ClassroomStyle.label(TextView(this), 14f)
-        content.addView(ClassroomStyle.label(TextView(this), 24f, true).apply { setText(R.string.ipc_test_title) })
-        content.addView(summary, row())
+        fun row() = LinearLayout.LayoutParams(-1,-2).apply { topMargin = ClassroomStyle.dp(this@IpcTestActivity,8) }
+        val dashboard = TelemetryCard(this)
+        val main = dashboard.metric("主进程 PID")
+        val service = dashboard.metric("服务 PID")
+        val counts = dashboard.reading("已发送 / 成功返回")
+        val request = dashboard.reading("最近请求")
+        val accept = dashboard.reading("发送至服务接纳")
+        val callback = dashboard.reading("结果回传")
+        val roundTrip = dashboard.reading("往返 · 含服务端等待 100 ms")
+        val log = ClassroomStyle.label(TextView(this),14f)
+        content.addView(dashboard, row())
         fun render() {
-            summary.text = getString(R.string.ipc_summary, stats.connection, Process.myPid(),
-                stats.servicePid?.toString() ?: "—", stats.sent, stats.completed,
-                stats.requestId?.toString() ?: "—", duration(stats.acceptNs),
-                duration(stats.callbackNs), duration(stats.roundTripNs))
+            val ready = stats.connection == "READY"
+            ClassroomStyle.badgeState(dashboard.badge, if (ready) "BOUND · READY" else stats.connection,
+                if (ready) R.color.classroom_success else R.color.classroom_secondary)
+            main.text = Process.myPid().toString()
+            service.text = stats.servicePid?.toString() ?: "—"
+            counts.text = "${stats.sent} / ${stats.completed}"
+            request.text = stats.requestId?.toString() ?: "—"
+            accept.text = duration(stats.acceptNs)
+            callback.text = duration(stats.callbackNs)
+            roundTrip.text = duration(stats.roundTripNs)
         }
         gateway = RemoteGateway(this) { event ->
             stats.record(event)
@@ -60,10 +63,9 @@ class IpcTestActivity : ComponentActivity() {
         button(R.string.ipc_send) { gateway.submit(7, 100) }
         button(R.string.ipc_fail) { gateway.submit(7, 100, true) }
         button(R.string.ipc_unbind) { gateway.close() }
-        button(R.string.ipc_back) { finish() }
         content.addView(log)
         scroll.addView(content)
-        setContentView(scroll)
+        setContentView(ClassroomStyle.page(this, getString(R.string.ipc_test_title), scroll, getString(R.string.ipc_back)) { finish() })
         render()
     }
 

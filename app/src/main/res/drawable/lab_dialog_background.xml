@@ -1,0 +1,3 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="@dimen/lab_page_margin">
+    <shape><solid android:color="@color/classroom_card"/><corners android:radius="@dimen/lab_card_radius"/></shape>
+</inset>

@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.faceoslab.R
+import com.faceoslab.ui.TelemetryCard
 import com.faceoslab.ui.ClassroomStyle
 import com.faceoslab.ipc.RecoveryCycle.Phase
 import org.json.JSONObject
@@ -30,6 +31,11 @@ class RecoveryActivity : ComponentActivity() {
     private var cleanupMessage = ""
     private var readings = RecoveryReadings()
     private var mode = ProbeMode.VERIFY
+    private lateinit var dashboard: TelemetryCard
+    private lateinit var localPid: TextView
+    private lateinit var servicePid: TextView
+    private lateinit var traffic: TextView
+    private lateinit var ipcTimes: TextView
     private lateinit var status: TextView
     private lateinit var log: TextView
     private lateinit var connect: Button
@@ -43,12 +49,6 @@ class RecoveryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(content) }
-        val margin = (16 * resources.displayMetrics.density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left+margin,bars.top+margin,bars.right+margin,bars.bottom+margin)
-            insets
-        }
         fun row(top: Int) = LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = ClassroomStyle.dp(this@RecoveryActivity, top)
         }
@@ -56,16 +56,16 @@ class RecoveryActivity : ComponentActivity() {
             text = title
             setOnClickListener { action() }
             ClassroomStyle.button(this, primary)
-            content.addView(this, row(6))
+            content.addView(this, row(8))
         }
-        content.addView(ClassroomStyle.label(TextView(this), 24f, true).apply { text = "推理服务恢复实验" })
-        content.addView(ClassroomStyle.label(TextView(this), 15f).apply { setText(R.string.ipc_model_recovery_scope) }, row(4))
-        status = ClassroomStyle.label(TextView(this), 16f, true).apply {
-            background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_feature), 16)
-            setTextColor(context.getColor(R.color.classroom_on_feature))
-            setPadding(margin, margin, margin, margin)
-            content.addView(this, row(12))
-        }
+        content.addView(ClassroomStyle.label(TextView(this), 15f).apply { setText(R.string.ipc_model_recovery_scope) }, row(8))
+        dashboard = TelemetryCard(this)
+        localPid = dashboard.metric("本机应用")
+        servicePid = dashboard.metric("推理服务")
+        traffic = dashboard.reading("请求统计")
+        ipcTimes = dashboard.reading("IPC 耗时")
+        status = dashboard.reading("异常与恢复")
+        content.addView(dashboard, row(16))
         connect = button("连接并验证三模型", primary = true) {
             if (cycle.start()) { lines.clear(); started = SystemClock.elapsedRealtime(); bindEpoch() }
         }
@@ -79,9 +79,8 @@ class RecoveryActivity : ComponentActivity() {
             if (cycle.inject()) { submit(ProbeMode.SLOW); render() }
         }
         cleanup = button("重试旧会话清理") { gateway?.retryRecoveryCleanup() }
-        button("返回") { finish() }
-        log = ClassroomStyle.label(TextView(this), 14f).also { content.addView(it, row(10)) }
-        setContentView(scroll)
+        log = ClassroomStyle.label(TextView(this), 14f).also { content.addView(it, row(12)) }
+        setContentView(ClassroomStyle.page(this, "推理服务恢复实验", scroll) { finish() })
         render()
     }
 
@@ -221,15 +220,25 @@ class RecoveryActivity : ComponentActivity() {
             Phase.STOPPED -> "已停止，可手动重新连接"
         }
         fun ms(ns:Long?) = ns?.let{java.lang.String.format(java.util.Locale.ROOT,"%.2f ms",it/1_000_000.0)} ?: "—"
-        status.text = listOf(state, "主 PID ${Process.myPid()} · 服务 PID ${remotePid ?: "—"} · 第 ${cycle.epoch} 代",
-            "本代已发送 ${readings.sent} · 按期返回 ${readings.returned} · 超时 ${readings.timeouts} · 迟到丢弃 ${readings.late}",
-            "请求 ${readings.id.takeIf { it > 0 } ?: "—"} · 发送至接纳 ${ms(readings.acceptNs)} · 结果回传 ${ms(readings.replyNs)} · 往返 ${ms(readings.totalNs)}",
+        val bound = cycle.phase == Phase.WARMING || cycle.phase == Phase.READY || cycle.phase == Phase.INJECTING
+        val link = when {
+            bound -> "BOUND"
+            cycle.phase == Phase.CONNECTING -> "BINDING"
+            cycle.phase == Phase.DRAINING -> "DRAINING"
+            else -> "UNBOUND"
+        }
+        ClassroomStyle.badgeState(dashboard.badge, "$link · $state", if (bound) R.color.classroom_success else R.color.classroom_secondary)
+        localPid.text = "主 PID ${Process.myPid()}"
+        servicePid.text = "服务 PID ${remotePid ?: "—"} · 第 ${cycle.epoch} 代"
+        traffic.text = "本代已发送 ${readings.sent} · 按期返回 ${readings.returned} · 超时 ${readings.timeouts} · 迟到丢弃 ${readings.late}"
+        ipcTimes.text = "请求 ${readings.id.takeIf { it > 0 } ?: "—"} · 发送至接纳 ${ms(readings.acceptNs)} · 结果回传 ${ms(readings.replyNs)} · 往返 ${ms(readings.totalNs)}"
+        status.text = listOf(
             cycle.failure.takeIf { it.isNotEmpty() }?.let { "最近异常：$it" }.orEmpty(),
             cycle.incident?.let {
                 if (it.durationMs == null) "原服务 PID ${it.fromPid ?: "—"} · 尚无恢复读数"
                 else "故障通知至验证恢复 ${it.durationMs} ms · 服务 PID ${it.fromPid ?: "—"} → ${it.recoveredPid ?: "—"}"
             }.orEmpty(),
-            cleanupMessage).filter { it.isNotBlank() }.joinToString("\n")
+            cleanupMessage).filter { it.isNotBlank() }.joinToString("\n").ifEmpty { "—" }
         connect.isEnabled = cycle.phase == Phase.IDLE || cycle.phase == Phase.STOPPED
         fault.isEnabled = cycle.phase == Phase.READY
         slow.isEnabled = fault.isEnabled

@@ -1,0 +1,9 @@
+<resources>
+    <dimen name="lab_page_margin">16dp</dimen>
+    <dimen name="lab_card_padding">16dp</dimen>
+    <dimen name="lab_card_radius">20dp</dimen>
+    <dimen name="lab_button_radius">12dp</dimen>
+    <dimen name="lab_pill_radius">999dp</dimen>
+    <dimen name="lab_hairline">0.5dp</dimen>
+    <dimen name="lab_border">1dp</dimen>
+</resources>

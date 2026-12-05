@@ -10,12 +10,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.faceoslab.R
 import com.faceoslab.identity.DecisionPolicy
+import com.faceoslab.ui.TelemetryCard
 import com.faceoslab.ui.ClassroomStyle
 
 /** Camera and overlay share one viewport. Scrolling controls never resizes that viewport. */
-internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearLayout(context) {
+internal class ClassroomLiveView(context: Context, enrolling: Boolean) : CameraPageLayout(context) {
     constructor(context: Context) : this(context, false)
-    val camera = FrameLayout(context)
     val headline = ClassroomStyle.label(TextView(context), 23f, heading = true)
     val controls = column()
     private val measurements = column()
@@ -34,52 +34,35 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : LinearL
     private fun column() = LinearLayout(context).apply { orientation = VERTICAL }
     private fun space(height: Int) = LayoutParams(-1, -2).apply { topMargin = dp(height) }
     private fun card() = column().apply {
-        background = ClassroomStyle.surface(context, context.getColor(R.color.classroom_card), 16)
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        background = ClassroomStyle.card(context)
+        setPadding(dp(16), dp(16), dp(16), dp(16))
     }
 
     init {
-        val wide = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        orientation = if (wide) HORIZONTAL else VERTICAL
-        setBackgroundColor(context.getColor(R.color.classroom_canvas))
-        camera.background = ClassroomStyle.surface(context, Color.rgb(25, 24, 28), 18)
-        camera.clipToOutline = true
-        addView(camera, if (wide) LayoutParams(0, -1, 1f) else LayoutParams(-1, 0, .44f))
-        val content = column()
-        val scroll = ScrollView(context).apply { addView(content); isFillViewport = true }
-        val pane = if (wide) LayoutParams(0, -1, 1f).apply { marginStart = dp(10) }
-                   else LayoutParams(-1, 0, .56f).apply { topMargin = dp(10) }
-        addView(scroll, pane)
-
         val result = card()
         result.addView(label(14f).apply { text = if (enrolling) "课堂注册" else "识别结果" })
-        result.addView(headline, space(5))
+        result.addView(headline, space(4))
         result.addView(measurements)
-        measurements.addView(frame, space(6))
+        measurements.addView(frame, space(8))
         val row = LinearLayout(context)
-        measurements.addView(row, space(10))
+        measurements.addView(row, space(12))
         for ((name, value) in listOf("检测阶段" to detection, "回调至应用" to latency)) {
             val metric = column()
             metric.addView(label(13f).apply { text = name })
-            metric.addView(value, space(2))
+            metric.addView(value, space(4))
             row.addView(metric, LayoutParams(0, -2, 1f))
         }
         clearFrame()
         content.addView(result)
         content.addView(controls, space(8))
-        content.addView(details, space(8))
-        fun section(title: String): TextView {
-            val group = card()
-            group.addView(label(16f, true).apply { text = title })
-            val value = label(15f).apply { setLineSpacing(dp(3).toFloat(), 1f) }
-            group.addView(value, space(6))
-            details.addView(group, space(4))
-            return value
-        }
-        process = section("进程与帧队列")
-        resourcesText = section("性能与资源")
-        stages = section("最近一帧")
-        models = section("模型阶段统计")
+        content.addView(details, space(16))
+        val monitorCard = TelemetryCard(context)
+        ClassroomStyle.badgeState(monitorCard.badge, "课堂单进程 · 本地运行", R.color.classroom_success)
+        process = monitorCard.reading("进程与帧队列")
+        resourcesText = monitorCard.reading("性能与资源")
+        stages = monitorCard.reading("最近一帧")
+        models = monitorCard.reading("模型阶段统计")
+        details.addView(monitorCard)
         hideMonitor()
     }
 

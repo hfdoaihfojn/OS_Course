@@ -112,13 +112,19 @@ class LiveScreen:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val room=if(classroom)ClassroomLiveView(this,intent.hasExtra("enroll")) else null
   classroomView=room
-  val layout=room?.controls ?: LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-  status=room?.headline ?: TextView(this).also{layout.addView(it)}
+  val pane=room ?: CameraPageLayout(this)
+  val layout=room?.controls ?: pane.content
+  status=room?.headline ?: ClassroomStyle.label(TextView(this),17f,true).also {
+   it.background=ClassroomStyle.card(this)
+   val inset=resources.getDimensionPixelSize(R.dimen.lab_card_padding)
+   it.setPadding(inset,inset,inset,inset)
+   layout.addView(it)
+  }
   status.text="仅本地实时检测，不保存图像。准备模型…"
   val actions=LinearLayout(this)
   layout.addView(actions)
   val close=Button(this).apply{text="关闭检测";setOnClickListener{finish()}}
-  if(room==null)actions.addView(close)
+  if(room==null)actions.addView(ClassroomStyle.button(close))
   retryStartup=Button(this).apply {
    id=R.id.retry_startup
    visibility=View.GONE
@@ -130,7 +136,7 @@ class LiveScreen:ComponentActivity(){
     }else if(ready)bind() else startModels()
    }
   }
-  if(room==null)actions.addView(retryStartup)
+  if(room==null)actions.addView(ClassroomStyle.button(retryStartup))
   if(room!=null){
    monitorButton=Button(this).apply {
     text="系统状态"
@@ -146,16 +152,16 @@ class LiveScreen:ComponentActivity(){
    }
    actions.addView(ClassroomStyle.button(checkNotNull(monitorButton),primary=true),LinearLayout.LayoutParams(0,-2,1f))
    actions.addView(ClassroomStyle.button(close),LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=ClassroomStyle.dp(this@LiveScreen,8)})
-   layout.addView(ClassroomStyle.button(retryStartup),LinearLayout.LayoutParams(-1,-2).apply{topMargin=ClassroomStyle.dp(this@LiveScreen,6)})
+   layout.addView(ClassroomStyle.button(retryStartup),LinearLayout.LayoutParams(-1,-2).apply{topMargin=ClassroomStyle.dp(this@LiveScreen,8)})
    if(intent.getBooleanExtra(com.faceoslab.identity.ClassroomDemo.SHOW_MONITOR,false))monitorButton?.performClick()
   }
   if(intent.hasExtra("enroll")){
    val sample=Button(this).apply{text="开始/重新采样3帧";setOnClickListener{if(!ready){status.text="正在准备模型，请稍候再开始";return@setOnClickListener};business?.enrollment?.arm();waitingForSave=null;reviewing=false;status.text=if(classroom)"请保持本人单独入镜，正在核验活体" else "请保持本人单独入镜，采样不代表活体通过"}}
-   if(room!=null)layout.addView(ClassroomStyle.button(sample,primary=true),0,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=ClassroomStyle.dp(this@LiveScreen,6)}) else layout.addView(sample)
+   if(room!=null)layout.addView(ClassroomStyle.button(sample,primary=true),0,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=ClassroomStyle.dp(this@LiveScreen,8)}) else layout.addView(ClassroomStyle.button(sample,primary=true))
   }
   if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll")){
-   captureStatus=TextView(this).apply{text="分数采集未开启"};layout.addView(captureStatus)
-   layout.addView(Button(this).apply{text="实验分数采集 / 停止";setOnClickListener{
+   captureStatus=ClassroomStyle.label(TextView(this),15f).apply{text="分数采集未开启"};layout.addView(captureStatus)
+   layout.addView(ClassroomStyle.button(Button(this),primary=true).apply{text="实验分数采集 / 停止";setOnClickListener{
     if(captureAttempt!=null)stopScoreCapture("USER_STOP") else {
      val choices=com.faceoslab.identity.ScoreCapture.Purpose.entries
      android.app.AlertDialog.Builder(this@LiveScreen).setTitle("选择本次已授权用途")
@@ -167,18 +173,31 @@ class LiveScreen:ComponentActivity(){
     }
    }})
   }
-  if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(Button(this).apply{text="删除手机上的实验分数";setOnClickListener{
+  if(!classroom && intent.getBooleanExtra("m4",false) && !intent.hasExtra("enroll"))layout.addView(ClassroomStyle.button(Button(this),danger=true).apply{text="删除手机上的实验分数";setOnClickListener{
    android.app.AlertDialog.Builder(this@LiveScreen).setTitle("删除实验分数？").setMessage("停止采集并删除手机私有目录中的分数文件。不删除身份模板；已导出D盘的副本需另行删除。")
     .setNegativeButton("取消",null).setPositiveButton("删除"){_,_->stopScoreCapture("DELETE");scoreWriter.execute{
      try{for(name in listOf("m4-private-scores","m4-private-maps")){val root=java.io.File(filesDir,name);root.listFiles()?.forEach{file->check(file.isFile && file.delete())}};main.post{if(alive.get())captureStatus.text="手机实验分数已删除"}}catch(_:Exception){main.post{if(alive.get())captureStatus.text="删除未完整完成，请重试"}}
     }}.show()
   }})
-  val frame=room?.camera ?: FrameLayout(this);preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay)
-  if(room==null)layout.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
-  val root=room ?: layout
-  setContentView(root)
-  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout());val margin=ClassroomStyle.dp(this,16);val gap=if(room==null)0 else ClassroomStyle.dp(this,8);v.setPadding(bars.left+margin,bars.top+gap,bars.right+margin,bars.bottom+gap);insets}
-  androidx.core.view.ViewCompat.requestApplyInsets(root)
+  val frame=pane.camera;preview=PreviewView(this).apply{implementationMode=PreviewView.ImplementationMode.COMPATIBLE;scaleType=PreviewView.ScaleType.FIT_CENTER};overlay=Overlay();frame.addView(preview);frame.addView(overlay)
+  val previewState=pane.previewBadge()
+  preview.previewStreamState.observe(this){stream->
+   previewState.text=if(stream==PreviewView.StreamState.STREAMING)"前摄 · 实时预览" else "前摄 · 等待画面"
+  }
+  if(room==null){
+   for(index in 1 until layout.childCount){
+    val child=layout.getChildAt(index)
+    child.layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=ClassroomStyle.dp(this@LiveScreen,8)}
+   }
+  }
+  setContentView(pane)
+  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(pane){v,insets->
+   val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+   val margin=resources.getDimensionPixelSize(R.dimen.lab_page_margin)
+   v.setPadding(bars.left+margin,bars.top+margin,bars.right+margin,bars.bottom+margin)
+   insets
+  }
+  androidx.core.view.ViewCompat.requestApplyInsets(pane)
   orientation=object:android.view.OrientationEventListener(this){override fun onOrientationChanged(degrees:Int){if(degrees<0)return;val rotation=when(degrees){in 45..134->android.view.Surface.ROTATION_270;in 135..224->android.view.Surface.ROTATION_180;in 225..314->android.view.Surface.ROTATION_90;else->android.view.Surface.ROTATION_0};val currentCamera=cameraUseCase?:return;if(currentCamera.targetRotation!=rotation){closeMonitor();generation.incrementAndGet();cameraUseCase?.targetRotation=rotation;previewUseCase?.targetRotation=rotation;clearResults();event(0,"INVALIDATED")}}}
   if(ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){status.text="未授权相机，请返回实时页申请";return}
   startModels()
@@ -413,12 +432,12 @@ class LiveScreen:ComponentActivity(){
   var faces:List<Triple<RectF,FloatArray,Float>> = emptyList()
   private val density=resources.displayMetrics.density
   private val outline=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-   color=Color.rgb(86,237,174);style=Paint.Style.STROKE;strokeWidth=2*density
+   color=context.getColor(R.color.classroom_success);style=Paint.Style.STROKE;strokeWidth=2*density
   }
   private val point=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=outline.color }
-  private val backdrop=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.argb(225,22,32,38) }
+  private val backdrop=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=context.getColor(R.color.classroom_overlay) }
   private val caption=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-   color=Color.WHITE
+   color=context.getColor(R.color.classroom_on_accent)
    textSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,13f,resources.displayMetrics)
   }
   override fun onDraw(canvas:Canvas){

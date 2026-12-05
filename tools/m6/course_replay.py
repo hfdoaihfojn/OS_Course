@@ -174,6 +174,13 @@ def render():
                         read(field/"field-aggregates-3groups.json"), read(field/"pad-audit-3groups.json"))
     sections = [io_panel(), process_panel(processes), queue_panel(queues, compare_backlog(e5)), graph]
     shell = Path(__file__).with_name("course_replay.template.html").read_text(encoding="utf-8")
+    from xml.etree import ElementTree
+    values = ROOT / "app/src/main/res/values"
+    colors = {e.get("name"): e.text for e in ElementTree.parse(values / "classroom_colors.xml").getroot()}
+    roles = {"bg":"canvas", "paper":"card", "ink":"ink", "sub":"secondary", "line":"line", "tint":"accent", "track":"accent_soft"}
+    css = ";".join(f"--{key}:{colors['classroom_'+role]}" for key, role in roles.items())
+    radius = ElementTree.parse(values / "design_tokens.xml").find("dimen[@name='lab_card_radius']").text
+    shell = shell.replace("/* design tokens */", css + ";--card-radius:" + radius.replace("dp","px"))
     return shell.replace("<!-- experiments -->", "\n".join(sections))
 
 

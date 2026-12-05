@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>K90 实验回放</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f0e5;--paper:#fffbf4;--ink:#19332f;--sub:#485d53;--line:#bdcabb;--tint:#9d4322;--track:#dbe9de;--feature:#173f3a}
-@media(prefers-color-scheme:dark){:root{--bg:#101c19;--paper:#1c2a25;--ink:#f8eedb;--sub:#c4ccbc;--line:#556b5d;--tint:#ffad82;--track:#283d32;--feature:#1e4840}}
+:root{color-scheme:light;--bg:#F5F5F7;--paper:#FFFFFF;--ink:#1D1D1F;--sub:#6E6E73;--line:#E5E5EA;--tint:#0071E3;--track:#E8E8ED;--card-radius:20px}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
-main{max-width:48rem;margin:auto;padding:clamp(.75rem,3.5vw,2.5rem)}
-header{margin:1rem 0 1.4rem;background:var(--feature);color:#fff7e5;padding:1.2rem 1.4rem;border-radius:1rem} h1{font-size:clamp(1.8rem,5vw,2.5rem);letter-spacing:-.04em;margin:0}
-p{margin:.65rem 0} header p{color:#f6b283} small,.note{color:var(--sub)}
-.panel{background:var(--paper);border:1px solid var(--line);border-radius:1rem;margin:.65rem 0}
-summary{cursor:pointer;padding:1rem 3.25rem 1rem 1.1rem;position:relative;list-style:none;border-radius:1rem}
+main{max-width:48rem;margin:auto;padding:0 0 1rem}
+header{margin:1rem 0;color:var(--ink)} h1{font-size:clamp(1.8rem,5vw,2.5rem);letter-spacing:-.04em;margin:0}
+body:not(:target){padding-inline:1rem} body:target h1{display:none}
+p{margin:.65rem 0} header p{color:var(--sub)} small,.note{color:var(--sub)}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--card-radius);margin:.65rem 0}
+summary{cursor:pointer;padding:1rem 3.25rem 1rem 1.1rem;position:relative;list-style:none;border-radius:var(--card-radius)}
 summary::-webkit-details-marker{display:none}
 summary:after{content:"+";position:absolute;right:1.2rem;top:50%;transform:translateY(-50%);font:1.5rem system-ui;color:var(--tint)}
 details[open]>summary:after{content:"−"} summary:focus-visible{outline:3px solid var(--tint)}
@@ -32,7 +32,7 @@ th:first-child{text-align:left}thead{color:var(--sub)}
 @media(max-width:400px){.body{padding-inline:.75rem}table{font-size:.84rem}th,td{padding-inline:.12rem}}
 </style>
 </head>
-<body><main>
+<body id="app"><main>
 <header><h1>K90 实验回放</h1><p>Redmi K90 Pro Max · Android 17 · ARM64 · 4 KB · ORT 1.20.0</p>
 <p>数据取自已归档的真机实验。点开一项查看测量条件和结果。</p></header>
 <details class="panel"><summary><strong>一帧怎样到达界面</strong><small>I/O 与调度 · 请求 71</small></summary><div class="body"><p>墙面前摄 · 主进程 6150 · 推理服务 6228 · 工作线程 6357</p><ol class="timeline"><li><span>分析回调</span><b>0.000 ms</b></li><li><span>进入队列</span><b>27.236 ms</b></li><li><span>取得执行位置</span><b>67.521 ms</b></li><li><span>发送 Binder 请求</span><b>67.932 ms</b></li><li><span>服务接纳</span><b>68.550 ms</b></li><li><span>工作线程开始</span><b>68.868 ms</b></li><li><span>服务发出结果</span><b>259.592 ms</b></li><li><span>主进程收到结果</span><b>259.706 ms</b></li><li><span>主线程应用结果</span><b>260.466 ms</b></li></ol><p>请求在应用队列等待 <b>40.285 ms</b>。工作线程开始后到发出结果共 190.724 ms，Perfetto 记录其中 190.449 ms 在 CPU 上运行。</p><p class="note">摄像头事件由驱动、Camera HAL 和系统相机服务向上传递。计时起点为 CameraX 分析回调，终点为主线程应用结果。硬件中断和屏幕发光时刻均未采样。</p></div></details>

@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.core.view.descendants
+import android.view.ViewGroup
+import com.faceoslab.camera.CameraPageLayout
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -54,7 +57,7 @@ class ClassroomPageCapture {
         check(it.packageName == app.packageName) { "课堂应用不在前台" }
     }
 
-    private fun capture(name: String) {
+    private fun capture(name: String, activity: Activity? = null) {
         instrumentation.waitForIdleSync()
         SystemClock.sleep(350)
         val tree = root()
@@ -63,13 +66,37 @@ class ClassroomPageCapture {
         shot.recycle()
         val canvas = Canvas(image)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (activity is LiveScreen) {
+            // Mask the actual viewport before writing any image to device storage.
+            instrumentation.runOnMainSync {
+                val camera = activity.findViewById<ViewGroup>(android.R.id.content).descendants
+                    .filterIsInstance<CameraPageLayout>().single().camera
+                val origin = IntArray(2).also(camera::getLocationOnScreen)
+                val bounds = Rect(origin[0], origin[1], origin[0]+camera.width, origin[1]+camera.height)
+                check(bounds.width() > 0 && bounds.height() > 0)
+                val radius = activity.resources.getDimension(R.dimen.lab_card_radius)
+                paint.color = app.getColor(R.color.classroom_preview)
+                canvas.drawRoundRect(android.graphics.RectF(bounds), radius, radius, paint)
+                paint.color = app.getColor(R.color.classroom_on_accent)
+                paint.textAlign = Paint.Align.CENTER
+                paint.textSize = activity.resources.displayMetrics.density * 16
+                canvas.drawText("前摄画面已遮盖",bounds.exactCenterX(),bounds.exactCenterY(),paint)
+                val badge = camera.getChildAt(camera.childCount-1) as android.widget.TextView
+                val loc = IntArray(2).also(badge::getLocationOnScreen)
+                canvas.save()
+                canvas.translate(loc[0].toFloat(),loc[1].toFloat())
+                badge.draw(canvas)
+                canvas.restore()
+            }
+        }
         for (node in descendants(tree).filter { it.text?.startsWith("删除：") == true }) {
             val bounds = Rect().also(node::getBoundsInScreen)
-            paint.color = android.graphics.Color.rgb(46, 68, 60)
+            paint.color = app.getColor(R.color.classroom_card)
             canvas.drawRect(bounds, paint)
-            paint.color = android.graphics.Color.WHITE
-            paint.textSize = 14 * app.resources.displayMetrics.scaledDensity
-            canvas.drawText("删除：昵称已遮盖", bounds.left + 16f, bounds.exactCenterY() - (paint.descent()+paint.ascent())/2, paint)
+            paint.color = app.getColor(R.color.classroom_danger)
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,16f,app.resources.displayMetrics)
+            canvas.drawText("删除：昵称已遮盖",bounds.exactCenterX(),bounds.exactCenterY()-(paint.descent()+paint.ascent())/2,paint)
         }
         output.mkdirs()
         File(output, "$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -96,6 +123,8 @@ class ClassroomPageCapture {
             check(SystemClock.elapsedRealtime() < end) { "未打开：$label" }
             SystemClock.sleep(120)
         }
+        // Capture the settled tab, after its touch ripple has faded.
+        SystemClock.sleep(450)
         capture(name)
     }
 
@@ -107,7 +136,7 @@ class ClassroomPageCapture {
         try {
             check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
             SystemClock.sleep(if (type == LiveScreen::class.java) 3500 else 1200)
-            capture(name)
+            capture(name,activity)
         } finally { instrumentation.runOnMainSync { activity.finish() } }
     }
 

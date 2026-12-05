@@ -4,7 +4,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 ## 从这里开始
 
-K90 已完成[四步课堂手测](docs/k90-classroom-check.md#当前课堂演示手测)，包括结束运行后首次打开及取消删除后匹配。玫红版已在 K90 [录下两次固定输入三模型推理](../交付预检/视频/K90-三模型端侧运行-20261205-232541.mp4)。当前评审版使用深墨青读数卡、暖陶橙主操作及米白底色。[离线回放](app/src/main/assets/course/replay.html)、[实验报告初稿](docs/reports/course-report-draft.md)及其[阅读版](docs/reports/course-report-draft.pdf)已同步三组现场数据。
+K90 已完成[四步课堂手测](docs/k90-classroom-check.md#当前课堂演示手测)，包括结束运行后首次打开及取消删除后匹配。玫红版已在 K90 [录下两次固定输入三模型推理](../交付预检/视频/K90-三模型端侧运行-20261205-232541.mp4)。当前普通包的 15 个课堂页面统一使用浅灰背景、白色分组卡片及蓝色主操作，系统读数使用等宽数字。[15 页 K90 实截](../交付预检/K90浅色界面评审-20261206/逐页查看.html) · [截图包](../交付预检/K90浅色界面评审-20261206.zip)。[离线回放](app/src/main/assets/course/replay.html)、[实验报告初稿](docs/reports/course-report-draft.md)及其[阅读版](docs/reports/course-report-draft.pdf)已同步三组现场数据。
 
 独立重建记录对应 `d8454c4`。课堂版最近在电脑上补了启动图标与诊断跟踪收尾。E1 三组现场数据已在手机原安装导出，九份回执逐份核验一致。[源码与模型重建](docs/course-delivery.md#从-git-源码构建普通版) · [K90 八项课堂核查顺序](docs/k90-classroom-check.md)
 
