@@ -10,7 +10,7 @@ Android 操作系统课程实验，目标设备 Redmi K90 Pro Max（ARM64、Andr
 
 1. 阅读 [协作规则](AGENTS.md) 和 [项目状态](PROJECT_STATUS.md)。先看状态文件页首的最新决定和第 3 节里程碑表；带日期的历史记录保留当时的结论。
 2. 逐项对照父目录的[老师课程要求 PDF](../《操作系统》综合实验要求-2026年秋季学期.pdf)和[技术实施方案](../FaceOS-Lab-技术实施方案.md)。前者规定课程要求，后者记录工程计划。
-3. 课堂准备可直接看[答辩彩排与源码定位](#k90-答辩彩排)。E1 的[固定输入预检](docs/evidence/m6/e1-graph-preflight/INDEX.md)和[SCRFD 八轮正式性能对照](docs/evidence/m6/e1-graph-performance/INDEX.md)均已完成，同集业务精度仍待验证。其余已限定范围验收的实验与原始证据见下表。
+3. 课堂准备可直接看[答辩彩排与源码定位](#k90-答辩彩排)。E1 已完成[固定输入预检](docs/evidence/m6/e1-graph-preflight/INDEX.md)、[SCRFD 八轮性能对照](docs/evidence/m6/e1-graph-performance/INDEX.md)及[合成样本的检测、身份与活体配对回放](docs/evidence/m6/e1-paired-results/INDEX.md)。真实同集业务精度仍待验证。其余已限定范围验收的实验与原始证据见下表。
 
 | M6 实验 | 最近一次获准采用的证据 |
 |---|---|
