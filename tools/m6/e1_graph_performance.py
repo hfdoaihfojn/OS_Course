@@ -113,6 +113,7 @@ def audit(args):
         check(r["suite_sha256"] == SUITE_SHA and r["model_sha256"] == suite["models"][0]["onnx_sha256"]
               and r["inputs"] == [c["input_sha256"] for c in expected], "Input or model hashes")
         check(r["ort"] == "1.20.0" and r["intra"] == r["inter"] == 1, "ORT configuration")
+        check(r["resumed_before"] and r["resumed_after"], "Foreground diagnostic page")
         check(0 < r["load_start_ns"] < r["load_end_ns"] and r["load_start_ns"] - prior_end >= 5_000_000_000,
               "Loading interval or round spacing")
         checks = r["reference_checks"]
