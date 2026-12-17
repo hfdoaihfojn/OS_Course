@@ -40,7 +40,7 @@ internal object ClassroomStyle {
         val ink = when { danger -> R.color.classroom_danger; plain -> R.color.classroom_accent; primary -> R.color.classroom_on_accent; else -> R.color.classroom_ink }
         val disabled = intArrayOf(-android.R.attr.state_enabled)
         val fill = StateListDrawable().apply {
-            addState(disabled, shape(c, face, R.dimen.lab_button_radius))
+            addState(disabled, shape(c, R.color.classroom_accent_soft, R.dimen.lab_button_radius))
             addState(intArrayOf(android.R.attr.state_pressed), shape(c, if (primary) R.color.classroom_pressed else face, R.dimen.lab_button_radius))
             addState(intArrayOf(android.R.attr.state_focused), shape(c, face, R.dimen.lab_button_radius, R.color.classroom_accent))
             addState(intArrayOf(), shape(c, face, R.dimen.lab_button_radius))
@@ -58,7 +58,7 @@ internal object ClassroomStyle {
         }
         backgroundTintList = null
         background = RippleDrawable(ColorStateList.valueOf(c.getColor(R.color.classroom_ripple)),fill,null)
-        setTextColor(c.getColor(ink))
+        setTextColor(ColorStateList(arrayOf(disabled, intArrayOf()), intArrayOf(c.getColor(R.color.classroom_ink), c.getColor(ink))))
         fontFeatureSettings = "tnum"
     }
 

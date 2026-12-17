@@ -89,14 +89,14 @@ class ClassroomMonitorPageTest {
                     val end = SystemClock.elapsedRealtime() + 5000
                     var found = false
                     while (!found && SystemClock.elapsedRealtime() < end) {
-                        scenario.onActivity { found = texts().any { v -> v.isShown && matches(v.text.toString()) } }
+                        scenario.onActivity { found = texts().any { v -> v.isShown && matches(v.text.toString().replace('\t', ' ')) } }
                         if (!found) SystemClock.sleep(50)
                     }
                     assertTrue(description, found)
                 }
                 fun awaitText(fragment: String) = awaitLabel(fragment) { fragment in it }
-                awaitText("准入 0 · 忙丢弃 0")
-                awaitText("可用许可 1/1 · 忙丢弃率 等待回调")
+                awaitText("准入 0\n忙丢弃 0")
+                awaitText("可用许可 1/1\n忙丢弃率 等待回调")
                 awaitText("回调至应用 P50 / P95：等待结果（最近 0 帧）")
                 awaitText("漏收绘制报告")
                 awaitText("活体　0/0 帧")
@@ -109,20 +109,20 @@ class ClassroomMonitorPageTest {
                     page.consume(syntheticImage())
                     assertTrue(entered.await(10, TimeUnit.SECONDS))
                     page.consume(syntheticImage())
-                    awaitText("准入 1 · 忙丢弃 1 · 已应用 0 · 占用 1/1")
-                    awaitText("可用许可 0/1 · 忙丢弃率 50.0%")
+                    awaitText("准入 1\n忙丢弃 1\n已应用 0\n占用 1/1")
+                    awaitText("可用许可 0/1\n忙丢弃率 50.0%")
                     awaitText("推理线程处理")
                 } finally { release.countDown() }
                 awaitText("占用 0/1")
-                awaitText("当前应用任务：空闲")
-                awaitText("可用许可 1/1 · 忙丢弃率 50.0%")
+                awaitText("当前应用任务 空闲")
+                awaitText("可用许可 1/1\n忙丢弃率 50.0%")
                 scenario.onActivity {
                     val toggle = texts().filterIsInstance<Button>().single { b -> b.text == "收起系统状态" }
                     toggle.performClick()
                     assertTrue(texts().none { v -> v.isShown && "进程 CPU" in v.text.toString() })
                     toggle.performClick()
                 }
-                awaitText("准入 0 · 忙丢弃 0 · 已应用 0")
+                awaitText("准入 0\n忙丢弃 0\n已应用 0")
             }
         } finally { release.countDown(); M3TestHooks.reset() }
     }

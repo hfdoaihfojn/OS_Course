@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.core.view.descendants
 import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import com.faceoslab.camera.CameraPageLayout
 import android.graphics.Rect
 import android.os.SystemClock
@@ -19,7 +21,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.faceoslab.camera.LiveScreen
 import com.faceoslab.identity.ClassroomDemo
 import com.faceoslab.identity.IdentityActivity
-import com.faceoslab.ipc.IpcTestActivity
 import com.faceoslab.ipc.RecoveryActivity
 import com.faceoslab.ui.CourseReplayActivity
 import java.io.File
@@ -137,6 +138,37 @@ class ClassroomPageCapture {
             check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
             SystemClock.sleep(if (type == LiveScreen::class.java) 3500 else 1200)
             capture(name,activity)
+            if (name == "13-camera-system") {
+                val content = activity.findViewById<ViewGroup>(android.R.id.content)
+                instrumentation.runOnMainSync {
+                    val scroll = content.descendants.filterIsInstance<ScrollView>().single()
+                    val heading = scroll.descendants.filterIsInstance<TextView>().single { it.text == "进程与帧队列" }
+                    val bounds = Rect()
+                    heading.getDrawingRect(bounds)
+                    scroll.offsetDescendantRectToMyCoords(heading, bounds)
+                    scroll.scrollTo(0, bounds.top)
+                }
+                capture("system-queue", activity)
+                instrumentation.runOnMainSync {
+                    val scroll = content.descendants.filterIsInstance<ScrollView>().single()
+                    scroll.scrollTo(0, scroll.getChildAt(0).height)
+                    check(!scroll.canScrollVertically(1))
+                    val last = scroll.descendants.filterIsInstance<TextView>().last { it.isShown }
+                    val origin = IntArray(2).also(scroll::getLocationOnScreen)
+                    val end = IntArray(2).also(last::getLocationOnScreen)
+                    val gap = origin[1] + scroll.height - (end[1] + last.height)
+                    check(gap >= com.faceoslab.ui.ClassroomStyle.dp(activity, 24)) { "底部留白不足：$gap px" }
+                }
+                capture("system-bottom", activity)
+            }
+            if (name == "09-recovery") {
+                instrumentation.runOnMainSync {
+                    val scroll = activity.findViewById<ViewGroup>(android.R.id.content)
+                        .descendants.filterIsInstance<ScrollView>().single()
+                    scroll.scrollTo(0, scroll.getChildAt(0).height)
+                }
+                capture("recovery-actions", activity)
+            }
         } finally { instrumentation.runOnMainSync { activity.finish() } }
     }
 
@@ -147,28 +179,21 @@ class ClassroomPageCapture {
         val home = foreground(MainActivity::class.java)
         try {
             SystemClock.sleep(800)
-            tab("实时", "单身份课堂演示", "01-live")
-            tab("身份", "管理课堂身份", "02-identity")
+            tab("实时", "开始识别", "01-live")
+            tab("身份", "管理身份", "02-identity")
             tab("系统", "当前进程", "03-system")
             tab("实验", "推理服务退出与重连", "04-experiments")
-            tab("诊断", "运行诊断", "05-diagnostics")
             page("06-classroom-identity", IdentityActivity::class.java) { putExtra(ClassroomDemo.EXTRA, true) }
-            page("07-research-identity", IdentityActivity::class.java)
             page("08-replay", CourseReplayActivity::class.java)
             page("09-recovery", RecoveryActivity::class.java)
-            page("10-ipc", IpcTestActivity::class.java)
             if (args.getString("emptyWall") == "true") {
-                page("11-detection", LiveScreen::class.java)
                 page("12-classroom-camera", LiveScreen::class.java) {
                     putExtra("m4", true); putExtra(ClassroomDemo.EXTRA, true)
                 }
                 page("13-camera-system", LiveScreen::class.java) {
                     putExtra("m4", true); putExtra(ClassroomDemo.EXTRA, true); putExtra(ClassroomDemo.SHOW_MONITOR, true)
                 }
-                page("14-research-camera", LiveScreen::class.java) { putExtra("m4", true) }
-                page("15-enrollment", LiveScreen::class.java) {
-                    putExtra("m4", true); putExtra(ClassroomDemo.EXTRA, true); putExtra("enroll", "界面预览")
-                }
+
             }
         } finally { instrumentation.runOnMainSync { home.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
     }

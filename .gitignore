@@ -28,3 +28,7 @@ captures/
 # Local Python conversion environment and bytecode
 __pycache__/
 *.pyc
+
+# Local third-party slide authoring tools; versions are recorded in PROJECT_STATUS.md
+/.agents/skills/ppt-master/
+/.agents/skills/pptx/

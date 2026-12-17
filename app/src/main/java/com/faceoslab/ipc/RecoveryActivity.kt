@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.faceoslab.R
+import com.faceoslab.ui.showReadingRows
 import com.faceoslab.ui.TelemetryCard
 import com.faceoslab.ui.ClassroomStyle
 import com.faceoslab.ipc.RecoveryCycle.Phase
@@ -62,8 +63,8 @@ class RecoveryActivity : ComponentActivity() {
         dashboard = TelemetryCard(this)
         localPid = dashboard.metric("本机应用")
         servicePid = dashboard.metric("推理服务")
-        traffic = dashboard.reading("请求统计")
-        ipcTimes = dashboard.reading("IPC 耗时")
+        traffic = dashboard.section("请求统计")
+        ipcTimes = dashboard.section("IPC 耗时")
         status = dashboard.reading("异常与恢复")
         content.addView(dashboard, row(16))
         connect = button("连接并验证三模型", primary = true) {
@@ -230,8 +231,8 @@ class RecoveryActivity : ComponentActivity() {
         ClassroomStyle.badgeState(dashboard.badge, "$link · $state", if (bound) R.color.classroom_success else R.color.classroom_secondary)
         localPid.text = "主 PID ${Process.myPid()}"
         servicePid.text = "服务 PID ${remotePid ?: "—"} · 第 ${cycle.epoch} 代"
-        traffic.text = "本代已发送 ${readings.sent} · 按期返回 ${readings.returned} · 超时 ${readings.timeouts} · 迟到丢弃 ${readings.late}"
-        ipcTimes.text = "请求 ${readings.id.takeIf { it > 0 } ?: "—"} · 发送至接纳 ${ms(readings.acceptNs)} · 结果回传 ${ms(readings.replyNs)} · 往返 ${ms(readings.totalNs)}"
+        traffic.showReadingRows("本代已发送\t${readings.sent}\n按期返回\t${readings.returned}\n超时\t${readings.timeouts}\n迟到丢弃\t${readings.late}")
+        ipcTimes.showReadingRows("请求\t${readings.id.takeIf { it > 0 } ?: "—"}\n发送至接纳\t${ms(readings.acceptNs)}\n结果回传\t${ms(readings.replyNs)}\n往返\t${ms(readings.totalNs)}")
         status.text = listOf(
             cycle.failure.takeIf { it.isNotEmpty() }?.let { "最近异常：$it" }.orEmpty(),
             cycle.incident?.let {

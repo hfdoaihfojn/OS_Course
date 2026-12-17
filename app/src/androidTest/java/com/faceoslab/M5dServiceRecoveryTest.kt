@@ -38,7 +38,7 @@ class M5dServiceRecoveryTest {
                 do {
                     scene.onActivity { page ->
                         text = page.findViewById<ViewGroup>(android.R.id.content).descendants
-                            .filterIsInstance<TextView>().joinToString("\n") { it.text }
+                            .filterIsInstance<TextView>().joinToString("\n") { it.text.toString().replace('\t', ' ') }
                     }
                     if (label in text) return text
                     SystemClock.sleep(100)
@@ -52,7 +52,7 @@ class M5dServiceRecoveryTest {
             if (!exit) {
                 click("再运行一次固定输入")
                 val repeated = await("第 1 代 · 请求 2 输出已核对")
-                assertTrue(repeated.contains("本代已发送 2 · 按期返回 2"))
+                assertTrue(repeated.contains("本代已发送 2\n按期返回 2"))
                 assertTrue(Regex("往返 \\d+\\.\\d{2} ms").containsMatchIn(repeated))
             }
             click(if (exit) "模拟推理服务意外退出" else "模拟请求超时")

@@ -20,7 +20,7 @@ class IdentityActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(0,dp(16),0,dp(16))}
   val scroll=ScrollView(this).apply{addView(content)}
-  setContentView(ClassroomStyle.page(this,if(classroom)"单身份课堂演示" else "身份管理",scroll){finish()})
+  setContentView(ClassroomStyle.page(this,if(classroom)"身份管理" else "身份管理",scroll){finish()})
  }
  private fun dp(n:Int)=ClassroomStyle.dp(this,n)
  private fun group(title:String):LinearLayout {

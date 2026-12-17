@@ -99,16 +99,16 @@ internal class ClassroomMonitor {
         val heapMiB = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
         val fps = if (now > started) String.format(Locale.ROOT, "%.1f", applied * 1000.0 / (now - started)) else "—"
         val queue = buildString {
-            append("课堂单进程  PID ${Process.myPid()} · UI TID ${Process.myTid()}\n")
-            append("准入 $admitted · 忙丢弃 $droppedBusy · 已应用 $applied · 占用 ${1 - available}/1\n")
+            append("主进程 PID\t${Process.myPid()}\n主线程 TID\t${Process.myTid()}\n")
+            append("准入\t$admitted\n忙丢弃\t$droppedBusy\n已应用\t$applied\n占用\t${1 - available}/1\n")
             val offered = admitted + droppedBusy
             val dropRate = if (offered == 0L) "等待回调" else
                 String.format(Locale.ROOT, "%.1f%%", 100.0 * droppedBusy / offered)
-            append("本进程信号量 · 可用许可 $available/1 · 忙丢弃率 $dropRate（应用不排队）")
+            append("可用许可\t$available/1\n忙丢弃率\t$dropRate\n排队策略\t应用不排队")
             val task = current
             val phase = task?.let { "帧 ${it.id} · ${it.phase}" }
                 ?: if (available == 0) "已占用，等待本窗任务记录" else "空闲"
-            append("\n当前应用任务：$phase\n执行器：相机分析 1 线程 · 推理 1 线程")
+            append("\n当前应用任务\t$phase\n相机分析线程\t1\n推理线程\t1")
         }
         val performance = buildString {
             append("开窗平均 $fps 结果/秒 · 进程 CPU $cpuText · Java 堆 $heapMiB MiB\n")
@@ -127,7 +127,7 @@ internal class ClassroomMonitor {
             if (f == null) append("等待可显示的帧")
             else {
                 append("最近应用帧 ${f.id}（${now-appliedAt} ms 前）\n")
-                append("分析 TID ${f.cameraTid} ${f.cameraThread} · 推理 TID ${f.inferenceTid} ${f.workerThread}\n")
+                append("分析 TID ${f.cameraTid} ${f.cameraThread}\n推理 TID ${f.inferenceTid} ${f.workerThread}\n")
                 handoffs?.let {
                     append("输入准备 ${millisText(it.input)} ms · 等待工作线程 ${millisText(it.waitForWorker)} ms\n")
                     append("工作线程处理 ${millisText(it.worker)} ms · 回传至界面应用 ${millisText(it.returnToUi)} ms\n")

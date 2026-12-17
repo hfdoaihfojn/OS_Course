@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.faceoslab.R
 import com.faceoslab.identity.DecisionPolicy
+import com.faceoslab.ui.showReadingRows
 import com.faceoslab.ui.TelemetryCard
 import com.faceoslab.ui.ClassroomStyle
 
@@ -58,10 +59,12 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : CameraP
         content.addView(details, space(16))
         val monitorCard = TelemetryCard(context)
         ClassroomStyle.badgeState(monitorCard.badge, "课堂单进程 · 本地运行", R.color.classroom_success)
-        process = monitorCard.reading("进程与帧队列")
-        resourcesText = monitorCard.reading("性能与资源")
-        stages = monitorCard.reading("最近一帧")
-        models = monitorCard.reading("模型阶段统计")
+        process = monitorCard.section("进程与帧队列")
+        resourcesText = monitorCard.section("性能与资源")
+        stages = monitorCard.section("最近一帧")
+        models = monitorCard.section("模型阶段统计")
+        // The outer camera pane already reserves the navigation inset.
+        details.setPadding(0, 0, 0, dp(24))
         details.addView(monitorCard)
         hideMonitor()
     }
@@ -92,7 +95,7 @@ internal class ClassroomLiveView(context: Context, enrolling: Boolean) : CameraP
     }
 
     fun showMonitor(snapshot: ClassroomMonitor.Readings) {
-        process.text = snapshot.queue
+        process.showReadingRows(snapshot.queue)
         resourcesText.text = snapshot.performance
         stages.text = snapshot.stages
         models.text = snapshot.models

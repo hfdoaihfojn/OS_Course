@@ -81,10 +81,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
-    val pages = listOf("实时", "身份", "系统", "实验", "诊断")
+    val diagnostic = activity.packageName != "com.faceoslab"
+    val pages = if (diagnostic) listOf("实时", "身份", "系统", "实验", "诊断") else listOf("实时", "身份", "系统", "实验")
     val classroomAvailable = remember { com.faceoslab.identity.ClassroomDemo.supported(activity) }
     val icons = listOf(R.drawable.lab_live, R.drawable.lab_identity, R.drawable.lab_system, R.drawable.lab_experiment, R.drawable.lab_diagnostics)
     var page by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(pages.size) { if (page !in pages.indices) page = 0 }
     val prefs = remember { activity.getSharedPreferences("permission_history", 0) }
     fun permissionGranted() = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(permissionGranted()) }
@@ -166,17 +168,28 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
             item {
                 Text("FACEOS LAB", style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(pages[page], fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
+                Text(pages.getOrElse(page) { pages.first() }, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold)
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 exportMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }
             when (page) {
                 0 -> {
-                    if (classroomAvailable) {
-                        item { LabButton(onClick = { activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java).putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)) }, modifier = Modifier.fillMaxWidth()) { Text("单身份课堂演示") } }
-                    }
-                    item { LabButton(primary = false, onClick = { activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java)) }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("打开前摄检测（本地、不保存图像）") } }
                     item {
+                        GroupSurface {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(if (classroomAvailable) "人脸识别与活体检测" else "人脸检测", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                                Text(if (classroomAvailable) "请正对前摄。识别结果在手机上显示，首次使用可在身份页注册。" else "使用前置摄像头查看人脸框和检测耗时。")
+                                LabButton(onClick = {
+                                    val intent = Intent(activity, com.faceoslab.camera.LiveScreen::class.java)
+                                    if (classroomAvailable) intent.putExtra("m4", true).putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)
+                                    activity.startActivity(intent)
+                                }, enabled = permissionState == CameraPermissionState.GRANTED, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (classroomAvailable) "开始识别" else "打开前摄检测")
+                                }
+                            }
+                        }
+                    }
+                    if (permissionState != CameraPermissionState.GRANTED) item {
                         InfoCard("相机权限", when (permissionState) {
                             CameraPermissionState.GRANTED -> "已授权。授权状态不代表相机或模型已经运行。"
                             CameraPermissionState.NOT_REQUESTED -> "未申请。可主动申请以检查权限流程。"
@@ -190,27 +203,25 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                             catch (_: android.content.ActivityNotFoundException) { message = "系统未提供应用设置入口，请手动检查" }
                         }) { Text("打开应用权限设置") }
                     }
-                    item {
+                    if (diagnostic) item {
                         GroupSurface {
-                            if (classroomAvailable) EntryRow("E1 同帧对照", "比较同一帧的图优化结果", permissionState == CameraPermissionState.GRANTED) {
-                                activity.startActivity(Intent(activity, com.faceoslab.camera.PairedFieldActivity::class.java))
-                            }
-                            EntryRow("M4 研究分数采集", "按授权用途记录匿名分数", permissionState == CameraPermissionState.GRANTED, divider = classroomAvailable) {
+                            EntryRow("研究分数采集", "使用研究模板记录匿名分数", permissionState == CameraPermissionState.GRANTED) {
                                 activity.startActivity(Intent(activity, com.faceoslab.camera.LiveScreen::class.java).putExtra("m4", true))
                             }
                         }
                     }
-                    item { InfoCard("本地推理", if(classroomAvailable) "课堂演示可注册一位身份，查看活体与匹配结果。研究分数采集使用独立模板库。" else "前摄检测使用本地 SCRFD。研究入口可运行身份与活体模型。") }
                 }
                 1 -> {
                     if (classroomAvailable) item {
-                        InfoCard("课堂身份", "查看、注册或删除单身份课堂演示使用的本机模板。")
+                        InfoCard("已注册身份", "课堂识别支持一位注册者。模板只保存在这台手机上。")
+                        Spacer(Modifier.height(12.dp))
                         LabButton(onClick = {
                             activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java)
                                 .putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true))
-                        }) { Text("管理课堂身份") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("管理身份") }
                     }
-                    item {
+                    if (!classroomAvailable && !diagnostic) item { InfoCard("身份识别", "当前设备可使用前摄检测，课堂身份识别已在指定 K90 上验证。") }
+                    if (diagnostic) item {
                         InfoCard("研究模板库", "用于研究分数采集，与课堂身份分别加密保存。")
                         LabButton(primary = false, onClick = {
                             activity.startActivity(Intent(activity, com.faceoslab.identity.IdentityActivity::class.java))
@@ -246,14 +257,14 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                                     .putExtra("m4", true)
                                     .putExtra(com.faceoslab.identity.ClassroomDemo.EXTRA, true)
                                     .putExtra(com.faceoslab.identity.ClassroomDemo.SHOW_MONITOR, true))
-                            }, enabled = permissionState == CameraPermissionState.GRANTED) { Text("打开前摄与课堂系统状态") }
+                            }, modifier = Modifier.fillMaxWidth(), enabled = permissionState == CameraPermissionState.GRANTED) { Text("查看实时系统读数") }
                             if (permissionState != CameraPermissionState.GRANTED) Text("请先在实时页授权前摄")
                         }
                     }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LabButton(onClick = { refresh++ }, enabled = !collecting) { Text(if (collecting) "采集中" else "刷新摘要") }
-                            LabButton(primary = false, onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出摘要") }
+                            LabButton(primary = false, onClick = { refresh++ }, enabled = !collecting) { Text(if (collecting) "采集中" else "刷新摘要") }
+                            if (diagnostic) LabButton(primary = false, onClick = { export() }, enabled = snapshot != null && !collecting && pendingJson == null && !exporting) { Text("导出摘要") }
                         }
                         snapshot?.let { Text("单调采集时间：${it.collectedElapsedRealtimeNanos} ns（开机后）", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")) }
                     }
@@ -290,12 +301,12 @@ private fun FaceOSApp(activity: ComponentActivity, mainTid: Int) {
                                     activity.startActivity(Intent(activity, com.faceoslab.ipc.RecoveryActivity::class.java))
                                 }
                             }
-                            EntryRow("M5a 双进程通信测试", "查看 Binder 请求与回传", divider = true) {
+                            if (diagnostic) EntryRow("双进程通信测试", "查看 Binder 请求与回传", divider = true) {
                                 activity.startActivity(Intent(activity, com.faceoslab.ipc.IpcTestActivity::class.java))
                             }
                         }
                     }
-                    item { InfoCard("确定性协议测试", "仅验证AIDL小请求；不运行人脸模型，不代表性能或准确率验收。") }
+                    if (diagnostic) item { InfoCard("确定性协议测试", "仅验证AIDL小请求；不运行人脸模型，不代表性能或准确率验收。") }
                 }
                 4 -> {
                     item { InfoCard("运行诊断", "课堂前摄页可查看单进程线程与阶段耗时。实验页提供独立的双进程 AIDL 通信测试。") }
